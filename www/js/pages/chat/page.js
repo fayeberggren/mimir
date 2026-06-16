@@ -1,5 +1,5 @@
 // www/js/chat/chat-page.js
-// Top-level initialiser for the AI chat page.
+// Top-level initialiser for the chat page.
 // Wires together the toolbar, generation loop, message action handlers,
 // and the copy/clipboard override — but delegates all the heavy lifting.
 
@@ -1987,14 +1987,14 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 
 	const getAbortReason = (signalLike) => {
 		if (!signalLike) return '';
-		if (typeof signalLike.ctrlpanelReason === 'string' && signalLike.ctrlpanelReason) return signalLike.ctrlpanelReason;
+		if (typeof signalLike.mimirReason === 'string' && signalLike.mimirReason) return signalLike.mimirReason;
 		if (typeof signalLike.reason === 'string' && signalLike.reason) return signalLike.reason;
 		return '';
 	};
 
 	const abortStreamController = (controllerToAbort, reason) => {
 		if (!controllerToAbort?.signal || controllerToAbort.signal.aborted) return;
-		controllerToAbort.signal.ctrlpanelReason = reason;
+		controllerToAbort.signal.mimirReason = reason;
 		controllerToAbort.abort(reason);
 	};
 

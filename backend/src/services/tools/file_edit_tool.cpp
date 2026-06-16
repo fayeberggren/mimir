@@ -478,7 +478,7 @@ Json::Value resolveEditablePath(
         }
     }
 
-    const fs::path checkpointRoot = workspaceRoot / ".ctrlpanel" / "checkpoints";
+    const fs::path checkpointRoot = workspaceRoot / ".mimir" / "checkpoints";
     if (isInsideDirectory(resolvedPath, checkpointRoot)) {
         Json::Value error = makeError("Refusing to edit checkpoint storage");
         error["path"] = pathText;
@@ -520,7 +520,7 @@ Json::Value readWholeFile(const fs::path& path, std::string& content) {
 }
 
 Json::Value writeWholeFile(const fs::path& path, std::string_view content) {
-    const fs::path tempPath = path.parent_path() / (path.filename().string() + ".ctrlpanel-tmp-" + timestampMillis());
+    const fs::path tempPath = path.parent_path() / (path.filename().string() + ".mimir-tmp-" + timestampMillis());
     {
         std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
         if (!file.is_open()) {
@@ -563,7 +563,7 @@ Json::Value createCheckpoint(
     const std::string& operation) {
     const std::string createdAt = timestampMillis();
     const std::string checkpointId = checkpointIdForPath(relativePath);
-    const fs::path checkpointDirectory = workspaceRoot / ".ctrlpanel" / "checkpoints" / checkpointId;
+    const fs::path checkpointDirectory = workspaceRoot / ".mimir" / "checkpoints" / checkpointId;
 
     std::error_code ec;
     fs::create_directories(checkpointDirectory, ec);
@@ -1191,7 +1191,7 @@ Json::Value file_edit_tool::rollbackCheckpoint(const Json::Value& arguments) {
         return error;
     }
 
-    const fs::path checkpointRoot = workspaceRoot / ".ctrlpanel" / "checkpoints";
+    const fs::path checkpointRoot = workspaceRoot / ".mimir" / "checkpoints";
     const fs::path checkpointDirectory = (checkpointRoot / checkpointId).lexically_normal();
     if (!isInsideDirectory(checkpointDirectory, checkpointRoot)) {
         return makeError("Checkpoint path escapes checkpoint storage");

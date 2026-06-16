@@ -120,9 +120,9 @@ void sleepForMs(int delayMs) {
 
 void clearRestartDelayEnv() {
 #ifdef _WIN32
-    SetEnvironmentVariableA("CTRLPANEL_RESTART_DELAY_MS", nullptr);
+    SetEnvironmentVariableA("MIMIR_RESTART_DELAY_MS", nullptr);
 #else
-    unsetenv("CTRLPANEL_RESTART_DELAY_MS");
+    unsetenv("MIMIR_RESTART_DELAY_MS");
 #endif
 }
 
@@ -135,7 +135,7 @@ void setProcessEnvVar(const char* name, const std::string& value) {
 }
 
 int consumeRestartDelayMsFromEnv() {
-    const char* value = std::getenv("CTRLPANEL_RESTART_DELAY_MS");
+    const char* value = std::getenv("MIMIR_RESTART_DELAY_MS");
     if (!value || !*value) {
         return 0;
     }
@@ -167,7 +167,7 @@ bool spawnRestartProcess(int startupDelayMs) {
     const std::string delayValue = std::to_string(std::clamp(startupDelayMs, 0, 30000));
 
 #ifdef _WIN32
-    SetEnvironmentVariableA("CTRLPANEL_RESTART_DELAY_MS", delayValue.c_str());
+    SetEnvironmentVariableA("MIMIR_RESTART_DELAY_MS", delayValue.c_str());
 
     STARTUPINFOA startupInfo{};
     startupInfo.cb = sizeof(startupInfo);
@@ -202,7 +202,7 @@ bool spawnRestartProcess(int startupDelayMs) {
 
     if (childPid == 0) {
         ::setsid();
-        ::setenv("CTRLPANEL_RESTART_DELAY_MS", delayValue.c_str(), 1);
+        ::setenv("MIMIR_RESTART_DELAY_MS", delayValue.c_str(), 1);
         ::chdir(gExecutablePath.parent_path().c_str());
 
         std::string executable = gExecutablePath.string();
@@ -258,7 +258,7 @@ RuntimePaths buildRuntimePaths() {
     return paths;
 }
 
-constexpr const char* kBundledToolpackIndexFile = ".ctrlpanel-bundled-toolpack-files";
+constexpr const char* kBundledToolpackIndexFile = ".mimir-bundled-toolpack-files";
 
 bool isSafeBundledToolpackPath(const fs::path& relativePath) {
     if (relativePath.empty() || relativePath.is_absolute()) {
@@ -459,7 +459,7 @@ void ensureDefaultToolingConfig(const RuntimePaths& paths) {
 
     Json::Value tooling(Json::objectValue);
     tooling["disabledPackIds"] = Json::Value(Json::arrayValue);
-    tooling["notes"] = "ControlPanel internal tool-system config.";
+    tooling["notes"] = "Mimir internal tool-system config.";
     std::ofstream file(paths.toolingConfigPath);
     if (file.is_open()) {
         file << writeJson(tooling);
@@ -751,7 +751,7 @@ void printStartupBanner(const RuntimePaths& paths, Config& config, LlamaCppServi
         hardware += backend;
     }
 
-    std::cout << "\n=== Control Panel Server ===\n";
+    std::cout << "\n=== Mimir Server ===\n";
     std::cout << "Server:         " << config.getHost() << ":" << config.getPort() << "\n";
     std::cout << "Data Dir:       " << paths.dataDir << "\n";
     std::cout << "Logs Dir:       " << paths.logsDir << "\n";
@@ -1000,7 +1000,7 @@ int ServerApp::run() {
         startStreamCleanupLoop();
         printStartupBanner(paths, config, *llamaService);
 
-        setProcessEnvVar("CTRLPANEL_MODELS_DIR", paths.modelsDir.string());
+        setProcessEnvVar("MIMIR_MODELS_DIR", paths.modelsDir.string());
 
         std::thread serverThread(
             runHttpServer,

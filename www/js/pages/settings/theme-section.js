@@ -2,7 +2,7 @@
 // Theme data, palette/flavour/accent selectors, and UI sync.
 // All settings page logic has been moved to ./settings/page.js.
 
-export const THEME_KEY    = "ctrlpanel:theme";
+export const THEME_KEY    = "mimir:theme";
 export const DEFAULT_THEME = "everforest-harddark-green";
 
 export const PALETTES = {

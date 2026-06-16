@@ -12,6 +12,8 @@
 
 namespace {
 
+// This encrypted marker is persisted in existing auth.json files. Keep the
+// historical value stable so rebrands do not invalidate user passwords.
 constexpr const char* kAuthSentinel = "ctrlpanel-v1-auth-ok";
 constexpr int kLegacyIterations = 310000;
 constexpr int kDefaultIterations = 600000;

@@ -639,7 +639,7 @@ for (const file of files) {
 }
 EOF
 
-binary="${1:-backend/build/ctrlpanel}"
+binary="${1:-backend/build/mimir}"
 if [[ ! -x "$binary" ]]; then
 	echo "[smoke] Skipping backend smoke: binary not found at $binary"
 	exit 0
@@ -665,7 +665,7 @@ s.close()
 EOF
 )"
 
-tmpdir="$(mktemp -d /tmp/ctrlpanel-smoke-XXXXXX)"
+tmpdir="$(mktemp -d /tmp/mimir-smoke-XXXXXX)"
 cleanup() {
 	if [[ -n "${lm_stub_pid:-}" ]] && kill -0 "$lm_stub_pid" 2>/dev/null; then
 		kill "$lm_stub_pid" 2>/dev/null || true
@@ -679,7 +679,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cp "$binary" "$tmpdir/ctrlpanel"
+cp "$binary" "$tmpdir/mimir"
 mkdir -p "$tmpdir/data"
 cat > "$tmpdir/lmstudio_stub.py" <<'PY'
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -893,7 +893,7 @@ JSON
 echo "[smoke] Starting backend on 127.0.0.1:$port"
 (
 	cd "$tmpdir"
-	./ctrlpanel >"$tmpdir/server.log" 2>&1
+	./mimir >"$tmpdir/server.log" 2>&1
 ) &
 server_pid="$!"
 

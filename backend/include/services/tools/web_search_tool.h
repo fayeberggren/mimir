@@ -13,7 +13,7 @@ public:
     struct Options {
         std::string storageRoot;
         std::string databasePath;
-        std::string userAgent = "ctrlpanel-websearch/1.0";
+        std::string userAgent = "mimir-websearch/1.0";
         std::string liveSearchBaseUrl = "https://html.duckduckgo.com/html/";
         int maxBodyBytes = 2 * 1024 * 1024;
         int httpTimeoutMs = 8000;

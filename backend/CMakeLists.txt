@@ -1,6 +1,6 @@
 # backend/CMakeLists.txt
 cmake_minimum_required(VERSION 3.16)
-project(ctrlpanel CXX)
+project(mimir CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -121,7 +121,7 @@ if(NOT EXISTS "${CMAKE_SOURCE_DIR}/third_party/httplib/httplib.h")
     endif()
 endif()
 
-# The main ctrlpanel binary loads llama.cpp dynamically at runtime, but it
+# The main mimir binary loads llama.cpp dynamically at runtime, but it
 # still needs the public llama.cpp type definitions at compile time.
 set(LLAMA_CPP_HEADERS_TAG "b8846" CACHE STRING "llama.cpp tag used for compile-time headers")
 FetchContent_Declare(llama_cpp_headers
@@ -214,13 +214,13 @@ set(SOURCES
 # =============================================================================
 
 if(CMAKE_CROSSCOMPILING)
-    add_executable(ctrlpanel_arm ${SOURCES})
-    target_include_directories(ctrlpanel_arm PRIVATE
+    add_executable(mimir_arm ${SOURCES})
+    target_include_directories(mimir_arm PRIVATE
         "${jsoncpp_SOURCE_DIR}/include"
         "${curl_SOURCE_DIR}/include"
         "${SQLITE3_INCLUDE_DIR}"
         "${OPENSSL_INCLUDE_DIR}")
-    target_link_libraries(ctrlpanel_arm
+    target_link_libraries(mimir_arm
         jsoncpp_static
         libcurl
         "${SQLITE3_LIBRARY}"
@@ -228,7 +228,7 @@ if(CMAKE_CROSSCOMPILING)
         dl
         "${OPENSSL_SSL_LIBRARY}"
         "${OPENSSL_CRYPTO_LIBRARY}")
-    install(TARGETS ctrlpanel_arm DESTINATION bin)
+    install(TARGETS mimir_arm DESTINATION bin)
 
 else()
     include_directories(${JSONCPP_INCLUDE_DIRS})
@@ -236,30 +236,30 @@ else()
     include_directories(${SQLITE3_INCLUDE_DIRS})
 
     # Linux
-    add_executable(ctrlpanel ${SOURCES})
-    target_link_libraries(ctrlpanel ${JSONCPP_LIBRARIES} ${LIBCURL_LIBRARIES} ${SQLITE3_LIBRARIES} pthread dl ssl crypto)
+    add_executable(mimir ${SOURCES})
+    target_link_libraries(mimir ${JSONCPP_LIBRARIES} ${LIBCURL_LIBRARIES} ${SQLITE3_LIBRARIES} pthread dl ssl crypto)
 
     # Windows (dl stub is a no-op on Windows; service gracefully reports unavailable)
-    add_executable(ctrlpanel_exe ${SOURCES})
-    set_target_properties(ctrlpanel_exe PROPERTIES OUTPUT_NAME "ctrlpanel" SUFFIX ".exe")
-    target_link_libraries(ctrlpanel_exe ${JSONCPP_LIBRARIES} ${LIBCURL_LIBRARIES} ${SQLITE3_LIBRARIES} pthread dl)
+    add_executable(mimir_exe ${SOURCES})
+    set_target_properties(mimir_exe PROPERTIES OUTPUT_NAME "mimir" SUFFIX ".exe")
+    target_link_libraries(mimir_exe ${JSONCPP_LIBRARIES} ${LIBCURL_LIBRARIES} ${SQLITE3_LIBRARIES} pthread dl)
     # Try to link OpenSSL on Windows if available
     find_package(OpenSSL QUIET)
     if(OPENSSL_FOUND)
-        target_link_libraries(ctrlpanel_exe OpenSSL::SSL OpenSSL::Crypto)
+        target_link_libraries(mimir_exe OpenSSL::SSL OpenSSL::Crypto)
     endif()
 
-    install(TARGETS ctrlpanel ctrlpanel_exe DESTINATION bin)
+    install(TARGETS mimir mimir_exe DESTINATION bin)
 endif()
 
 if(NOT CMAKE_CROSSCOMPILING)
     enable_testing()
 
-    add_executable(ctrlpanel_web_search_test
+    add_executable(mimir_web_search_test
         src/tests/web_search_tool_test.cpp
         src/services/tools/web_search_tool.cpp
     )
-    target_link_libraries(ctrlpanel_web_search_test
+    target_link_libraries(mimir_web_search_test
         ${JSONCPP_LIBRARIES}
         ${LIBCURL_LIBRARIES}
         ${SQLITE3_LIBRARIES}
@@ -268,30 +268,30 @@ if(NOT CMAKE_CROSSCOMPILING)
         ssl
         crypto
     )
-    add_test(NAME ctrlpanel_web_search_test COMMAND ctrlpanel_web_search_test)
+    add_test(NAME mimir_web_search_test COMMAND mimir_web_search_test)
 
-    add_executable(ctrlpanel_file_reader_test
+    add_executable(mimir_file_reader_test
         src/tests/file_reader_tool_test.cpp
         src/services/tools/file_reader_tool.cpp
     )
-    target_link_libraries(ctrlpanel_file_reader_test
+    target_link_libraries(mimir_file_reader_test
         ${JSONCPP_LIBRARIES}
     )
-    add_test(NAME ctrlpanel_file_reader_test COMMAND ctrlpanel_file_reader_test)
+    add_test(NAME mimir_file_reader_test COMMAND mimir_file_reader_test)
 
-    add_executable(ctrlpanel_filesystem_test
+    add_executable(mimir_filesystem_test
         src/tests/filesystem_tool_test.cpp
         src/services/tools/file_edit_tool.cpp
         src/services/tools/file_reader_tool.cpp
         src/services/tools/filesystem_tool.cpp
         src/services/tools/local_ecosystem_tool.cpp
     )
-    target_link_libraries(ctrlpanel_filesystem_test
+    target_link_libraries(mimir_filesystem_test
         ${JSONCPP_LIBRARIES}
     )
-    add_test(NAME ctrlpanel_filesystem_test COMMAND ctrlpanel_filesystem_test)
+    add_test(NAME mimir_filesystem_test COMMAND mimir_filesystem_test)
 
-    add_executable(ctrlpanel_tool_system_test
+    add_executable(mimir_tool_system_test
         src/tests/tool_system_test.cpp
         src/services/tools/tool_system.cpp
         src/services/tools/assistant_workspace_tool.cpp
@@ -310,7 +310,7 @@ if(NOT CMAKE_CROSSCOMPILING)
         src/services/mcp_stdio_client.cpp
         src/server/http_utils.cpp
     )
-    target_link_libraries(ctrlpanel_tool_system_test
+    target_link_libraries(mimir_tool_system_test
         ${JSONCPP_LIBRARIES}
         ${LIBCURL_LIBRARIES}
         ${SQLITE3_LIBRARIES}
@@ -319,16 +319,16 @@ if(NOT CMAKE_CROSSCOMPILING)
         ssl
         crypto
     )
-    add_test(NAME ctrlpanel_tool_system_test COMMAND ctrlpanel_tool_system_test)
+    add_test(NAME mimir_tool_system_test COMMAND mimir_tool_system_test)
 
-    add_executable(ctrlpanel_auth_test
+    add_executable(mimir_auth_test
         src/tests/auth_test.cpp
         src/controllers/auth_controller.cpp
         src/controllers/chat_controller.cpp
         src/server/http_utils.cpp
         src/services/crypto_service.cpp
     )
-    target_link_libraries(ctrlpanel_auth_test
+    target_link_libraries(mimir_auth_test
         ${JSONCPP_LIBRARIES}
         ${LIBCURL_LIBRARIES}
         ${SQLITE3_LIBRARIES}
@@ -337,5 +337,5 @@ if(NOT CMAKE_CROSSCOMPILING)
         ssl
         crypto
     )
-    add_test(NAME ctrlpanel_auth_test COMMAND ctrlpanel_auth_test)
+    add_test(NAME mimir_auth_test COMMAND mimir_auth_test)
 endif()

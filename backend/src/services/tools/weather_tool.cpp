@@ -87,7 +87,7 @@ Json::Value httpGetJson(const std::string& url, const std::string& source) {
     curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
     curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 20L);
-    curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, "ctrlpanel-weather/1.0");
+    curl_easy_setopt(curl.get(), CURLOPT_USERAGENT, "mimir-weather/1.0");
 
     const CURLcode result = curl_easy_perform(curl.get());
     if (result != CURLE_OK) {

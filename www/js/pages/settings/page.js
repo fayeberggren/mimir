@@ -547,7 +547,7 @@ async function initBackendSelector(root, backendSection) {
 		else await startBuildInSettings(root, pb, pt, null);
 	}
 
-	window.addEventListener('ctrlpanel:checkPendingBuild', async () => {
+	window.addEventListener('mimir:checkPendingBuild', async () => {
 		const p = consumePendingBuild(); if (p) await initBackendSelector(root, backendSection);
 	}, { once: true });
 	return data;

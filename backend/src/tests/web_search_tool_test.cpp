@@ -19,7 +19,7 @@ namespace {
 class ScopedDir {
 public:
     ScopedDir() {
-        path_ = fs::temp_directory_path() / ("ctrlpanel-web-search-test-" + std::to_string(
+        path_ = fs::temp_directory_path() / ("mimir-web-search-test-" + std::to_string(
             std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path_);
     }
@@ -238,7 +238,7 @@ int main() {
         options.databasePath = (tempDir.path() / "index.sqlite3").string();
         options.enableBackgroundWorker = false;
         options.allowPrivateHosts = true;
-        options.userAgent = "ctrlpanel-websearch-test/1.0";
+        options.userAgent = "mimir-websearch-test/1.0";
         options.liveSearchBaseUrl = "http://127.0.0.1:" + std::to_string(port) + "/search";
         options.liveSearchBootstrapCount = 2;
 
@@ -274,7 +274,7 @@ int main() {
             htmlOptions.databasePath = (htmlDir.path() / "index.sqlite3").string();
             htmlOptions.enableBackgroundWorker = false;
             htmlOptions.allowPrivateHosts = true;
-            htmlOptions.userAgent = "ctrlpanel-websearch-test/1.0";
+            htmlOptions.userAgent = "mimir-websearch-test/1.0";
             htmlOptions.liveSearchBaseUrl = "http://127.0.0.1:" + std::to_string(port) + "/duckduckgo-html-search";
             htmlOptions.liveSearchBootstrapCount = 1;
 
@@ -303,7 +303,7 @@ int main() {
             queuedOptions.databasePath = (queuedDir.path() / "index.sqlite3").string();
             queuedOptions.enableBackgroundWorker = true;
             queuedOptions.allowPrivateHosts = true;
-            queuedOptions.userAgent = "ctrlpanel-websearch-test/1.0";
+            queuedOptions.userAgent = "mimir-websearch-test/1.0";
             queuedOptions.liveSearchBaseUrl = "http://127.0.0.1:" + std::to_string(port) + "/search";
             queuedOptions.liveSearchBootstrapCount = 2;
 
@@ -331,7 +331,7 @@ int main() {
             cappedOptions.databasePath = (cappedDir.path() / "index.sqlite3").string();
             cappedOptions.enableBackgroundWorker = false;
             cappedOptions.allowPrivateHosts = true;
-            cappedOptions.userAgent = "ctrlpanel-websearch-test/1.0";
+            cappedOptions.userAgent = "mimir-websearch-test/1.0";
             cappedOptions.liveSearchBaseUrl = "http://127.0.0.1:" + std::to_string(port) + "/search";
             cappedOptions.liveSearchBootstrapCount = 1;
             cappedOptions.maxBodyBytes = 2048;
@@ -359,7 +359,7 @@ int main() {
             cancelOptions.databasePath = (cancelDir.path() / "index.sqlite3").string();
             cancelOptions.enableBackgroundWorker = false;
             cancelOptions.allowPrivateHosts = true;
-            cancelOptions.userAgent = "ctrlpanel-websearch-test/1.0";
+            cancelOptions.userAgent = "mimir-websearch-test/1.0";
             cancelOptions.httpTimeoutMs = 15000;
             cancelOptions.robotsTimeoutMs = 1000;
 
@@ -393,7 +393,7 @@ int main() {
             timeoutOptions.databasePath = (timeoutDir.path() / "index.sqlite3").string();
             timeoutOptions.enableBackgroundWorker = false;
             timeoutOptions.allowPrivateHosts = true;
-            timeoutOptions.userAgent = "ctrlpanel-websearch-test/1.0";
+            timeoutOptions.userAgent = "mimir-websearch-test/1.0";
             timeoutOptions.httpTimeoutMs = 800;
             timeoutOptions.robotsTimeoutMs = 500;
 

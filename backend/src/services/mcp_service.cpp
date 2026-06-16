@@ -48,7 +48,7 @@ Json::Value McpService::handleInitialize(const Json::Value& params,
     capabilities["prompts"]   = Json::Value(Json::objectValue);
 
     Json::Value serverInfo;
-    serverInfo["name"]    = "ControlPanel MCP";
+    serverInfo["name"]    = "Mimir MCP";
     serverInfo["version"] = "0.2.0";
 
     Json::Value result;
@@ -142,7 +142,7 @@ Json::Value McpService::builtinToolSchemas() {
 
         Json::Value tool;
         tool["name"]        = "get_config";
-        tool["description"] = "Returns the current ControlPanel server configuration "
+        tool["description"] = "Returns the current Mimir server configuration "
                               "(model, temperature, max tokens, system prompt, port, MCP servers).";
         tool["inputSchema"] = schema;
         tools.append(tool);
@@ -180,7 +180,7 @@ Json::Value McpService::builtinToolSchemas() {
 
         Json::Value tool;
         tool["name"]        = "set_config";
-        tool["description"] = "Partially updates ControlPanel server configuration. "
+        tool["description"] = "Partially updates Mimir server configuration. "
                               "Only the provided fields are changed.";
         tool["inputSchema"] = schema;
         tools.append(tool);

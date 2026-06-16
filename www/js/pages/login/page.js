@@ -37,14 +37,14 @@ export async function mountLoginPage(root = document.body) {
 
 	if (firstRun) {
 		authTitle.textContent = 'Set up your password';
-		authSubtitle.textContent = 'Choose a password to encrypt your control panel. It encrypts all stored chat data. There is no recovery option, so don\'t forget it.';
+		authSubtitle.textContent = 'Choose a password to encrypt your Mimir. It encrypts all stored chat data. There is no recovery option, so don\'t forget it.';
 		confirmGroup.hidden = false;
 		confirmInput.required = true;
 		passwordInput.setAttribute('autocomplete', 'new-password');
 		submitBtn.textContent = 'Create password';
-		document.title = 'Control Panel — Set up password';
+		document.title = 'Mimir — Set up password';
 	} else {
-		document.title = 'Control Panel — Unlock';
+		document.title = 'Mimir — Unlock';
 	}
 
 // ── Error helpers ─────────────────────────────────────────────────────────────

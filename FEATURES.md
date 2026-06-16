@@ -1,4 +1,4 @@
-# Control Panel Features
+# Mimir Features
 
 This document lists the features that are currently implemented in the codebase.
 
@@ -10,7 +10,7 @@ It is intentionally separate from `TODO.md`:
 
 - [At a Glance](#at-a-glance)
 - [Secure Local Shell](#secure-local-shell)
-- [AI Chat Experience](#ai-chat-experience)
+- [Chat Experience](#chat-experience)
 - [Transcript Rendering](#transcript-rendering)
 - [Model and Backend Management](#model-and-backend-management)
 - [API and Integration Surface](#api-and-integration-surface)
@@ -50,9 +50,9 @@ The tool system ships with real bundled calculator, web-search, file-reader, fil
 
 | Feature | What it does |
 | --- | --- |
-| Multi-page shell | The app exposes dedicated AI Chat and Settings pages inside a shared shell. |
+| Multi-page shell | The app exposes dedicated Chat and Settings pages inside a shared shell. |
 | Collapsible sidebar | The main sidebar can be collapsed to free horizontal space. |
-| Collapsible AI chat group | The sidebar chat section can be expanded/collapsed independently. |
+| Collapsible chat group | The sidebar chat section can be expanded/collapsed independently. |
 | Quick new-chat action | A compact new-chat button remains available when the sidebar is collapsed. |
 | Backend health polling | The frontend continuously checks `/health` to detect when the backend becomes unavailable. |
 | Retry / reconnect modal | If the backend drops, the UI shows a reconnect flow instead of silently failing. |
@@ -80,7 +80,7 @@ The tool system ships with real bundled calculator, web-search, file-reader, fil
 
 ---
 
-## AI Chat Experience
+## Chat Experience
 
 ### Chat Structure and Persistence
 

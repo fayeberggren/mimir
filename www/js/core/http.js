@@ -16,7 +16,7 @@ async function handleUnauthorizedResponse(response) {
 		const { redirectToLogin } = await import('../services/auth.js');
 		redirectToLogin({ broadcast: true });
 	} catch {
-		localStorage.removeItem('ctrlpanel:sessionToken');
+		localStorage.removeItem('mimir:sessionToken');
 		window.location.replace('/login.html');
 	}
 	return true;

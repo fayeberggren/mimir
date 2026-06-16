@@ -1,8 +1,8 @@
 import { appendNode, createEmptyGraph, ensureGraph } from "./graph.js";
 import { deleteChatData, getChatData, getChatsData, saveChatData, saveChatsData } from "../../core/http.js";
 
-const LAST_MODEL_KEY = "ctrlpanel:lastModel";
-const LAST_TOOL_SCOPE_KEY = "ctrlpanel:lastToolScope";
+const LAST_MODEL_KEY = "mimir:lastModel";
+const LAST_TOOL_SCOPE_KEY = "mimir:lastToolScope";
 const DEFAULT_TOOL_SCOPE = Object.freeze({ useDefaultPacks: true, enabledPackIds: [] });
 
 let chats = [];

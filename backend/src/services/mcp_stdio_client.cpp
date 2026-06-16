@@ -86,7 +86,7 @@ bool McpStdioClient::initialize() {
     Json::Value params;
     params["protocolVersion"] = "2024-11-05";
     Json::Value ci;
-    ci["name"]             = "ControlPanel";
+    ci["name"]             = "Mimir";
     ci["version"]          = "1.0.0";
     params["clientInfo"]   = ci;
     params["capabilities"] = Json::Value(Json::objectValue);

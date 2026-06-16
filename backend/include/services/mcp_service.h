@@ -6,7 +6,7 @@
 #include "config/config.h"
 
 /**
- * McpService — MCP server implementation for ControlPanel.
+ * McpService — MCP server implementation for Mimir.
  *
  * Handles JSON-RPC 2.0 requests on POST /mcp.
  *

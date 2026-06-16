@@ -126,17 +126,17 @@ for arg in "$@"; do
 done
 
 # ── Main binary ───────────────────────────────────────────────────────────────
-echo "=== Building ctrlpanel ==="
+echo "=== Building mimir ==="
 reset_stale_cmake_build_dir build
 mkdir -p build
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
 if [[ "$TEST_BUILD" == true ]]; then
     echo "=== --test: building only Linux x86 binary ==="
-    cmake --build build --target ctrlpanel -j"$BUILD_JOBS"
+    cmake --build build --target mimir -j"$BUILD_JOBS"
 else
-    cmake --build build --target ctrlpanel     -j"$BUILD_JOBS"
-    cmake --build build --target ctrlpanel_exe -j"$BUILD_JOBS"
+    cmake --build build --target mimir     -j"$BUILD_JOBS"
+    cmake --build build --target mimir_exe -j"$BUILD_JOBS"
 
     # ── ARM cross-compile (optional — requires aarch64-linux-gnu-g++) ─────────────
     if command -v aarch64-linux-gnu-g++ &>/dev/null; then
@@ -148,8 +148,8 @@ else
             cmake -S . -B build-arm \
                 -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-toolchain.cmake \
                 -DCMAKE_BUILD_TYPE=Release
-            cmake --build build-arm --target ctrlpanel_arm -j"$BUILD_JOBS"
-            cp build-arm/ctrlpanel_arm build/ctrlpanel_arm
+            cmake --build build-arm --target mimir_arm -j"$BUILD_JOBS"
+            cp build-arm/mimir_arm build/mimir_arm
             rm -rf build-arm
         else
             echo "=== Skipping ARM64 target (missing OpenSSL cross libraries) ==="
@@ -157,7 +157,7 @@ else
             echo "  /usr/aarch64-linux-gnu/lib/libssl.so* and libcrypto.so*"
             echo "  /usr/lib/aarch64-linux-gnu/libssl.so* and libcrypto.so*"
             echo "Install target OpenSSL dev packages, then rerun build.sh."
-            rm -f build/ctrlpanel_arm
+            rm -f build/mimir_arm
         fi
     fi
 fi
@@ -165,10 +165,10 @@ fi
 echo ""
 echo "=== Done ==="
 if [[ "$TEST_BUILD" == true ]]; then
-    echo "  build/ctrlpanel      (Linux x86 - test build)"
+    echo "  build/mimir      (Linux x86 - test build)"
 else
-    echo "  build/ctrlpanel      (Linux x86)"
-    echo "  build/ctrlpanel.exe  (Windows)"
-    [[ -f "build/ctrlpanel_arm" ]] && echo "  build/ctrlpanel_arm  (ARM64)"
+    echo "  build/mimir      (Linux x86)"
+    echo "  build/mimir.exe  (Windows)"
+    [[ -f "build/mimir_arm" ]] && echo "  build/mimir_arm  (ARM64)"
 fi
 echo ""

@@ -2,17 +2,17 @@
 //
 // Shows a non-intrusive notification card in the top-right corner when the
 // server detects faster GPU hardware with no matching backend built yet.
-// Only shown on the AI chat page. Does NOT auto-dismiss on navigation.
+// Only shown on the chat page. Does NOT auto-dismiss on navigation.
 //
 // Clicking "Build" stores the pending build in sessionStorage, then navigates
 // to Settings → Hardware Backend where the build runs with a real progress bar.
 
 const BANNER_ID   = "gpu-backend-suggest-banner";
-const PENDING_KEY = "ctrlpanel:pendingBackendBuild";
+const PENDING_KEY = "mimir:pendingBackendBuild";
 
 /**
  * Poll /api/llamacpp/backend and show the card if a better backend is available.
- * Only fires when the current route is the AI chat page.
+ * Only fires when the current route is the chat page.
  * Safe to call multiple times — only one card is ever shown.
  */
 export async function checkAndSuggest() {
@@ -128,7 +128,7 @@ function showBanner(backend, initialData) {
         if (location.hash !== "#" + settingsRoute) {
             location.hash = settingsRoute;
         } else {
-            window.dispatchEvent(new CustomEvent("ctrlpanel:checkPendingBuild"));
+            window.dispatchEvent(new CustomEvent("mimir:checkPendingBuild"));
         }
     });
 

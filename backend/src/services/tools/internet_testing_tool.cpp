@@ -162,7 +162,7 @@ HttpTiming performDownload(const std::string& url, std::uint64_t bytes, int time
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, static_cast<long>(timeoutMs));
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(std::min(timeoutMs, 3000)));
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "ctrlpanel-internet-test/1.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "mimir-internet-test/1.0");
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
 
     const auto start = SteadyClock::now();
@@ -208,7 +208,7 @@ HttpTiming performUpload(const std::string& url, std::uint64_t bytes, int timeou
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, static_cast<long>(timeoutMs));
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(std::min(timeoutMs, 3000)));
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "ctrlpanel-internet-test/1.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "mimir-internet-test/1.0");
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
 
     const auto start = SteadyClock::now();

@@ -1,4 +1,4 @@
-const SESSION_TOKEN_KEY = 'ctrlpanel:sessionToken';
+const SESSION_TOKEN_KEY = 'mimir:sessionToken';
 const AUTH_PENDING_ATTR = 'data-auth-pending';
 const AUTH_REDIRECTING_ATTR = 'data-auth-redirecting';
 const LOGIN_PATH = '/login.html';
@@ -9,7 +9,7 @@ const AUTH_LOGOUT = '/api/auth/logout';
 const AUTH_STATUS = '/api/auth';
 const AUTH_REAUTH = '/api/auth/reauth';
 
-const BC_CHANNEL = 'ctrlpanel:auth';
+const BC_CHANNEL = 'mimir:auth';
 const BC_TOKEN_REVOKE = 'token-revoke';
 
 const AUTH_PUBLIC_PATHS = new Set([
@@ -133,7 +133,7 @@ export function redirectToLogin(options = {}) {
 	window.location.replace(LOGIN_PATH);
 }
 
-if (typeof globalThis.fetch === 'function' && !globalThis.__ctrlpanelAuthFetchPatched) {
+if (typeof globalThis.fetch === 'function' && !globalThis.__mimirAuthFetchPatched) {
 	const originalFetch = globalThis.fetch.bind(globalThis);
 	globalThis.fetch = async (input, init) => {
 		const protectedRequest = isProtectedBackendUrl(input);
@@ -167,7 +167,7 @@ if (typeof globalThis.fetch === 'function' && !globalThis.__ctrlpanelAuthFetchPa
 		}
 		return response;
 	};
-	globalThis.__ctrlpanelAuthFetchPatched = true;
+	globalThis.__mimirAuthFetchPatched = true;
 }
 
 export async function syncFromOtherTabs() {

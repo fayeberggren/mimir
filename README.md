@@ -1,4 +1,4 @@
-# Control Panel
+# Mimir
 A highly personal web interface to give me the information and tools I need all in 1 place
 
 ## Features
@@ -12,9 +12,9 @@ A highly personal web interface to give me the information and tools I need all 
 2. Install the requirements listed below
 3. Build the app
 4. Navigate to `backend/build/` and run the binary there
-- Main Linux build: `ctrlpanel`
-- Optional ARM build: `ctrlpanel_arm` (only produced when the cross-toolchain is available)
-- `ctrlpanel.exe` is also emitted by the current CMake/build setup, but the helper script is Linux-first
+- Main Linux build: `mimir`
+- Optional ARM build: `mimir_arm` (only produced when the cross-toolchain is available)
+- `mimir.exe` is also emitted by the current CMake/build setup, but the helper script is Linux-first
 5. In your browser, visit http://127.0.0.1:8080/
 6. On first launch, create a password, then either point the app at LM Studio or use the built-in llama.cpp / model manager settings
 
@@ -22,7 +22,7 @@ A highly personal web interface to give me the information and tools I need all 
 I just wanted a local web interface to do things in.
 
 ### AI chat-box
-I started this part of the control panel because corporations are greedy, want your data, want you to pay monthly, and make their AI chat-bots and/or harnesses bad to make you think you need the best of the AI models. On-top of this, I'm seeing a concerningly large amount of movement and acceptance towards age verification and digital ID verification, and I personally feel it wouldn't be long until those are applied to even the AI services that you have to use because you are hooked into their AI ecosystem they make just good enough to make you stay.
+I started this part of Mimir because corporations are greedy, want your data, want you to pay monthly, and make their AI chat-bots and/or harnesses bad to make you think you need the best of the AI models. On-top of this, I'm seeing a concerningly large amount of movement and acceptance towards age verification and digital ID verification, and I personally feel it wouldn't be long until those are applied to even the AI services that you have to use because you are hooked into their AI ecosystem they make just good enough to make you stay.
 
 I just want a place to use AI that is safe, private, and uses the AI to its full potential.
 
@@ -44,12 +44,12 @@ cd backend
 ./scripts/build.sh
 ```
 
-This builds `build/ctrlpanel`, `build/ctrlpanel.exe`, and, when the aarch64 toolchain plus target OpenSSL libraries are installed, `build/ctrlpanel_arm`.
+This builds `build/mimir`, `build/mimir.exe`, and, when the aarch64 toolchain plus target OpenSSL libraries are installed, `build/mimir_arm`.
 
 ### Manual CMake
 ```bash
 cmake -S backend -B backend/build -DCMAKE_BUILD_TYPE=Release
-cmake --build backend/build --target ctrlpanel -j$(nproc)
+cmake --build backend/build --target mimir -j$(nproc)
 ```
 
 ### Windows
@@ -160,8 +160,8 @@ Unless noted otherwise, protected `/api/*` routes and `/mcp` require `Authorizat
 - `GET /api/lmstudio/models` - List models from LM Studio only
 
 **Configuration**
-- `GET /api/config/settings` - Get current control panel settings
-- `PUT /api/config/settings` - Update control panel settings, with panel-password reauth for `panelLoginRateLimitPerMinute`
+- `GET /api/config/settings` - Get current Mimir settings
+- `PUT /api/config/settings` - Update Mimir settings, with panel-password reauth for `panelLoginRateLimitPerMinute`
 
 **Application Backend**
 - `GET /api/app/backend/status` - Get full backend lifecycle state plus managed llama.cpp router status

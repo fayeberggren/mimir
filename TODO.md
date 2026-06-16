@@ -7,7 +7,7 @@
 ## Backlog (To Do)
 *Planned features.*
 
-### Main Control Panel
+### Main Mimir
 #### Planned Features
 - [ ] Photos page
   - [ ] APK for mobile auto-backup
@@ -24,9 +24,9 @@
   - [ ] Customise UI animations
   - [ ] Create custom themes with RGB or Hex values
   - [ ] Export and import custom thematic profiles
-  - [ ] Accessible edit-mode toggle button, possibly to the right of the "Control Panel" text in the sidebar
+  - [ ] Accessible edit-mode toggle button, possibly to the right of the "Mimir" text in the sidebar
 
-### AI Chat-box
+### Chat-box
 #### Planned Features
 ##### Tooling / Harness
 - [x] Schema-first native tool calling with strict argument validation
@@ -204,11 +204,11 @@
 ## Idea Storage
 *Tasks/goals that may be implemented in the future.*
 
-### Main Control Panel
+### Main Mimir
 #### Possible Features
 - [ ] Post quantum encryption and hashing
 
-### AI Chat-box
+### Chat-box
 #### Possible Features
 - [ ] NVIDIA NIM API support
 - [ ] TurboQuant support
@@ -235,7 +235,7 @@
 ## Bug Tracker
 *Known bugs / fixes by area.*
 
-### Main Control Panel
+### Main Mimir
 #### UI
 - [ ] None
 
@@ -245,7 +245,7 @@
 #### Misc
 - [ ] None
 
-### AI Chat-box
+### Chat-box
 #### UI
 - [ ] None
 

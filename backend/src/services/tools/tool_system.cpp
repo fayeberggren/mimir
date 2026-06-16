@@ -523,7 +523,7 @@ public:
 
         fs::path tempDir;
         try {
-            tempDir = fs::temp_directory_path() / ("ctrlpanel-sandbox-" + std::to_string(nowMillis()));
+            tempDir = fs::temp_directory_path() / ("mimir-sandbox-" + std::to_string(nowMillis()));
             fs::create_directories(tempDir);
         } catch (const std::exception& exception) {
             result.error = std::string("Failed to create sandbox temp dir: ") + exception.what();
@@ -1839,7 +1839,7 @@ struct ToolSystem::Impl {
             try {
                 const std::size_t threadHash = std::hash<std::thread::id>{}(std::this_thread::get_id());
                 workspaceRoot = fs::temp_directory_path() /
-                    ("ctrlpanel-calc-batch-" + std::to_string(nowMillis()) + "-" + std::to_string(threadHash));
+                    ("mimir-calc-batch-" + std::to_string(nowMillis()) + "-" + std::to_string(threadHash));
                 fs::create_directories(workspaceRoot);
             } catch (const std::exception& exception) {
                 Json::Value error(Json::objectValue);

@@ -19,7 +19,7 @@ namespace {
 class ScopedDir {
 public:
     ScopedDir() {
-        path_ = fs::temp_directory_path() / ("ctrlpanel-tool-system-test-" + std::to_string(
+        path_ = fs::temp_directory_path() / ("mimir-tool-system-test-" + std::to_string(
             std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path_);
     }

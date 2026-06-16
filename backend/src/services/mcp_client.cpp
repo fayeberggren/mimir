@@ -25,7 +25,7 @@ bool McpClient::initialize() {
     params["protocolVersion"] = "2024-11-05";
 
     Json::Value clientInfo;
-    clientInfo["name"]    = "ControlPanel";
+    clientInfo["name"]    = "Mimir";
     clientInfo["version"] = "1.0.0";
     params["clientInfo"]  = clientInfo;
 

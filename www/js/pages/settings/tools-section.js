@@ -103,7 +103,7 @@ function enhanceThemedSelect(select) {
 	select.addEventListener('change', refresh);
 	select.insertAdjacentElement('afterend', wrapper);
 	wrapper.append(button, menu);
-	select._ctrlpanelThemedSelectRefresh = refresh;
+	select._mimirThemedSelectRefresh = refresh;
 	refresh();
 }
 
@@ -268,7 +268,7 @@ export function mountToolsSection(root) {
 				weatherUnitTemperature,
 				weatherUnitWindSpeed,
 				weatherUnitPrecipitation,
-			].forEach((select) => select?._ctrlpanelThemedSelectRefresh?.());
+			].forEach((select) => select?._mimirThemedSelectRefresh?.());
 			renderWeatherCustomUnits();
 		},
 		read() {
