@@ -3,6 +3,9 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf, sync::RwLock};
 
+pub const DEFAULT_SYSTEM_PROMPT: &str = "You are an AI assistant with access to MCP tools.\n\n- Use the tools provided for this request when they help answer factual questions, perform calculations, or retrieve data.\n- Report tool errors and uncertainty honestly. Say \"I don't know\" when the evidence is insufficient.\n- Be direct and concise.\n- Use current standards and best practices for technical work.\n- Cite only sources retrieved in this session.";
+const LEGACY_SYSTEM_PROMPT: &str = "You are in an advanced AI harness with access to a deferred internal tool system.\n\nCore principles:\n- Search the internal tool catalog before loading or calling specialist tools\n- Load only the tool definitions you actually need for the current task\n- Rely on tools for factual queries, calculations, and data retrieval - never guess or hallucinate\n- Say \"I don't know\" or be honest when uncertain or when tools don't provide a clear answer\n- Be direct and concise; prioritize information density over verbosity\n- Use latest standards and best practices for technical work\n- Only cite sources you actually retrieved via tools in this session";
+
 pub struct Config {
     path: PathBuf,
     value: RwLock<Value>,
@@ -12,7 +15,7 @@ fn defaults() -> Value {
     json!({
         "host":"0.0.0.0", "port":8080, "defaultModel":"", "fallbackMaxOutputTokens":8192,
         "temperature":0.7,
-        "systemPrompt":"You are in an advanced AI harness with access to a deferred internal tool system.\n\nCore principles:\n- Search the internal tool catalog before loading or calling specialist tools\n- Load only the tool definitions you actually need for the current task\n- Rely on tools for factual queries, calculations, and data retrieval - never guess or hallucinate\n- Say \"I don't know\" or be honest when uncertain or when tools don't provide a clear answer\n- Be direct and concise; prioritize information density over verbosity\n- Use latest standards and best practices for technical work\n- Only cite sources you actually retrieved via tools in this session",
+        "systemPrompt":DEFAULT_SYSTEM_PROMPT,
         "lmStudioUrl":"http://localhost:1234", "llamacppFlashAttn":true, "llamacppKvCacheReuse":true,
         "llamacppEvalBatchSize":2048, "llamacppCtxSize":0, "llamacppGpuLayers":0,
         "llamacppThreads":0, "llamacppThreadsBatch":0, "llamacppTopP":0.9, "llamacppMinP":0.05,
@@ -56,6 +59,9 @@ fn normalize(mut value: Value, migrate: bool) -> Result<Value> {
         && let Some(concurrent) = object.remove("llamacppTitleModelConcurrent")
     {
         object.insert("llamacppConcurrentGeneration".into(), concurrent);
+    }
+    if migrate && object.get("systemPrompt").and_then(Value::as_str) == Some(LEGACY_SYSTEM_PROMPT) {
+        object.insert("systemPrompt".into(), json!(DEFAULT_SYSTEM_PROMPT));
     }
     for (key, val) in object.iter() {
         let Some(default) = base.get(key) else {
@@ -183,7 +189,10 @@ impl Config {
             json!({})
         };
         let value = normalize(input.clone(), true)?;
-        if !exists || input.get("llamacppTag") != value.get("llamacppTag") {
+        if !exists
+            || input.get("llamacppTag") != value.get("llamacppTag")
+            || input.get("systemPrompt") != value.get("systemPrompt")
+        {
             write_json(&path, &value)?;
         }
         Ok(Self {
@@ -242,6 +251,20 @@ mod tests {
         assert_eq!(config.get_i64("port"), 8080);
         assert_eq!(fs::read(path).unwrap(), bytes);
     }
+    #[test]
+    fn default_prompt_migrates_without_overwriting_custom_prompts() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("settings.json");
+        write_json(&path, &json!({"systemPrompt":LEGACY_SYSTEM_PROMPT})).unwrap();
+        let config = Config::new(path.clone()).unwrap();
+        assert_eq!(config.get_string("systemPrompt"), DEFAULT_SYSTEM_PROMPT);
+        let persisted: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(persisted["systemPrompt"], DEFAULT_SYSTEM_PROMPT);
+        let custom = "My own prompt mentioning search_tool_catalog";
+        write_json(&path, &json!({"systemPrompt":custom})).unwrap();
+        assert_eq!(Config::new(path).unwrap().get_string("systemPrompt"), custom);
+    }
+
     #[test]
     fn nightly_setting_migrates_to_official_release() {
         let directory = tempfile::tempdir().unwrap();
