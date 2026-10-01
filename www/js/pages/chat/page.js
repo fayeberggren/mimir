@@ -896,6 +896,7 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 	root._modelPickerPopulated = false;
 	seedChatPageShell(root, currentRouteGetter);
 	await SettingsStore.init();
+	if (signal.aborted) return;
 	const routeChatId = getRouteChatId(currentRouteGetter());
 	if (routeChatId && getChatById(routeChatId)) {
 		setCurrentChatId(routeChatId);
@@ -2996,7 +2997,9 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 }
 
 export function mountChatPage(root, context = {}) {
-	initChatPage(root, context.currentRouteGetter || (() => ''), context.setActiveCallback);
+	initChatPage(root, context.currentRouteGetter || (() => ''), context.setActiveCallback).catch((error) => {
+		console.error('[ChatPage] Failed to initialize chat:', error);
+	});
 	return () => {
 		chatPageAbort?.abort();
 	};
