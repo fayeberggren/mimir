@@ -721,8 +721,8 @@ function initSettingsPage(root) {
 		restartBackendBtn.addEventListener('click', () => {
 			showActionConfirmation(
 				{
-					title: 'Restart Application Backend',
-					message: 'This will restart the entire backend process, stop active tasks, and send you back through login when it comes back.',
+					title: 'Restart Mimir Backend',
+					message: 'This will restart Mimir\'s backend, stop active tasks, and return you to login when it restarts.',
 					confirmLabel: 'Restart',
 					confirmClassName: 'btn-primary',
 				},
@@ -735,8 +735,8 @@ function initSettingsPage(root) {
 		stopBackendBtn.addEventListener('click', () => {
 			showActionConfirmation(
 				{
-					title: 'Stop Application Backend',
-					message: 'This will stop the entire backend process, including llama.cpp. You will need to launch the app again to use it.',
+					title: 'Stop Mimir Backend',
+					message: 'This will stop Mimir\'s backend, including llama.cpp. Launch Mimir again to continue chatting.',
 					confirmLabel: 'Stop Backend',
 					confirmClassName: 'btn-danger',
 				},
@@ -878,11 +878,11 @@ function initSettingsPage(root) {
 
 				if (changingPanelRate) {
 					const values = await requestSecretDialog({
-						title: 'Confirm Panel Password',
-						description: 'Changing the panel login rate limit requires a fresh panel-password check.',
+						title: 'Confirm Mimir Password',
+						description: 'Enter your Mimir password to change the login rate limit.',
 						confirmLabel: 'Verify',
 						fields: [
-							{ id: 'password', label: 'Panel password', autocomplete: 'current-password' },
+							{ id: 'password', label: 'Mimir password', autocomplete: 'current-password' },
 						],
 					});
 					if (!values) {

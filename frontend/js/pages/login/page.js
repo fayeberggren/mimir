@@ -37,7 +37,7 @@ export async function mountLoginPage(root = document.body) {
 
 	if (firstRun) {
 		authTitle.textContent = 'Set up your password';
-		authSubtitle.textContent = 'Choose a password to encrypt your Mimir. It encrypts all stored chat data. There is no recovery option, so don\'t forget it.';
+		authSubtitle.textContent = 'Choose a Mimir password to encrypt your saved chats. There is no password recovery, so keep it safe.';
 		confirmGroup.hidden = false;
 		confirmInput.required = true;
 		passwordInput.setAttribute('autocomplete', 'new-password');

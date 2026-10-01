@@ -253,7 +253,7 @@ export async function reauthPanelPassword(password) {
 	});
 	if (!res.ok) {
 		const err = await res.json().catch(() => ({}));
-		throw new Error(err.error || 'Panel reauthentication failed');
+		throw new Error(err.error || 'Password verification failed');
 	}
 	const data = await res.json();
 	return data.reauthToken;

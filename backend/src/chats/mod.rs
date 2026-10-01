@@ -50,7 +50,7 @@ impl ChatStore {
         if self.auth.check_login_limit(limit) {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
-                "Panel login rate limit exceeded",
+                "Login rate limit exceeded",
             ));
         }
         let Some(verified) = self.auth.verify_password(password, true)? else {
@@ -72,7 +72,7 @@ impl ChatStore {
         if self.auth.check_login_limit(limit) {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
-                "Panel login rate limit exceeded",
+                "Login rate limit exceeded",
             ));
         }
         if self.auth.verify_password(password, false)?.is_none() {

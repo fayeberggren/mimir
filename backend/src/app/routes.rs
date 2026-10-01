@@ -33,7 +33,7 @@ async fn update_settings(
             .unwrap_or_default();
         if !state.auth.consume_reauth(&session, token) {
             return Err(ApiError::unauthorized(
-                "Fresh panel password reauthentication required",
+                "Fresh password reauthentication required",
             ));
         }
     }
