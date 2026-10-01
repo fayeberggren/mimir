@@ -7,6 +7,15 @@ export function generateId() {
 	return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+export function escapeHtml(value) {
+	return String(value ?? '')
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+
 export function formatBytes(bytes) {
 	const n = Number(bytes) || 0;
 	if (n < 1024) return `${n} B`;

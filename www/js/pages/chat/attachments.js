@@ -1,7 +1,7 @@
 // www/js/chat/inline-attachment.js
 // Manages inline file attachment chips inside the contenteditable input.
 
-import { generateId, formatBytes, getFiletypeIcon, getFiletypeName, getFileExtension, isImageFile, createXIcon } from './util.js';
+import { generateId, escapeHtml, formatBytes, getFiletypeIcon, getFiletypeName, getFileExtension, isImageFile, createXIcon } from './util.js';
 
 // ─── Cursor helpers ───────────────────────────────────────────────────────────
 
@@ -310,9 +310,9 @@ export class InlineAttachmentManager {
 		if (attachment.isImage) {
 			chip.classList.add('inline-attachment-image');
 			chip.innerHTML = `
-				<span class="inline-attachment-preview"><img src="${attachment.data}" alt="${attachment.name}" /></span>
+				<span class="inline-attachment-preview"><img src="${escapeHtml(attachment.data)}" alt="${escapeHtml(attachment.name)}" /></span>
 				<span class="inline-attachment-info">
-					<span class="inline-attachment-name">${attachment.name}</span>
+					<span class="inline-attachment-name">${escapeHtml(attachment.name)}</span>
 					<span class="inline-attachment-size">${formatBytes(attachment.size)}</span>
 					<button type="button" class="inline-attachment-remove" aria-label="Remove attachment">${createXIcon()}</button>
 				</span>
@@ -325,11 +325,11 @@ export class InlineAttachmentManager {
 			chip.innerHTML = `
 				<span class="inline-attachment-icon">
 					${getFiletypeIcon(attachment.name)}
-					<span class="inline-attachment-type">${ext.toUpperCase()}</span>
+					<span class="inline-attachment-type">${escapeHtml(ext.toUpperCase())}</span>
 				</span>
 				<span class="inline-attachment-info">
-					<span class="inline-attachment-name">${attachment.name}</span>
-					<span class="inline-attachment-type-name">${getFiletypeName(attachment.name)}</span>
+					<span class="inline-attachment-name">${escapeHtml(attachment.name)}</span>
+					<span class="inline-attachment-type-name">${escapeHtml(getFiletypeName(attachment.name))}</span>
 					<span class="inline-attachment-size">${formatBytes(attachment.size)}</span>
 					<button type="button" class="inline-attachment-remove" aria-label="Remove attachment">${createXIcon()}</button>
 				</span>

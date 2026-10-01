@@ -3,7 +3,7 @@
 // reasoning blocks, tool call blocks, and inline attachment previews.
 
 import { computeThreadNodeIds, ensureGraph, getNode } from './graph.js';
-import { formatBytes, getFileExtension, getFiletypeIcon, getFiletypeName } from './util.js';
+import { escapeHtml, formatBytes, getFileExtension, getFiletypeIcon, getFiletypeName } from './util.js';
 import { applyTokenHighlighting } from '../../render/token-highlighting.js';
 import { getNodeRawTextContent, getNodeTextContent, getReasoningPartContent, hasInlineReasoningParts } from './message-parts.js';
 import { parseStreamReasoning } from './payloads.js';
@@ -71,9 +71,9 @@ function buildInlineAttachment(attachment) {
 	if (attachment.isImage && attachment.data) {
 		wrap.classList.add('chat-message-inline-attachment-image');
 		wrap.innerHTML = `
-			<span class="chat-message-inline-preview"><img src="${attachment.data}" alt="${attachment.name}" /></span>
+			<span class="chat-message-inline-preview"><img src="${escapeHtml(attachment.data)}" alt="${escapeHtml(attachment.name)}" /></span>
 			<span class="chat-message-inline-info">
-				<span class="chat-message-inline-name">${attachment.name}</span>
+				<span class="chat-message-inline-name">${escapeHtml(attachment.name)}</span>
 				<span class="chat-message-inline-size">${formatBytes(attachment.size)}</span>
 			</span>`;
 	} else {
@@ -82,11 +82,11 @@ function buildInlineAttachment(attachment) {
 		wrap.innerHTML = `
 			<span class="chat-message-inline-icon">
 				${getFiletypeIcon(attachment.name)}
-				<span class="chat-message-inline-type">${ext.toUpperCase()}</span>
+				<span class="chat-message-inline-type">${escapeHtml(ext.toUpperCase())}</span>
 			</span>
 			<span class="chat-message-inline-info">
-				<span class="chat-message-inline-name">${attachment.name}</span>
-				<span class="chat-message-inline-type-name">${getFiletypeName(attachment.name)}</span>
+				<span class="chat-message-inline-name">${escapeHtml(attachment.name)}</span>
+				<span class="chat-message-inline-type-name">${escapeHtml(getFiletypeName(attachment.name))}</span>
 				<span class="chat-message-inline-size">${formatBytes(attachment.size)}</span>
 			</span>`;
 	}
