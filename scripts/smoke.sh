@@ -5,38 +5,38 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
 echo "[smoke] Checking frontend syntax"
-find www/js -path 'www/js/old' -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check >/dev/null
+find frontend/js -path 'frontend/js/old' -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check >/dev/null
 
 echo "[smoke] Checking frontend structure"
 required_paths=(
-	www/js/app.js
-	www/js/login.js
-	www/js/browser-detect.js
-	www/js/boot/main.js
-	www/js/core/http.js
-	www/js/services/auth.js
-	www/js/shell/app-shell.js
-	www/js/pages/chat/page.js
-	www/js/pages/chat/session.js
-	www/js/pages/chat/clipboard.js
-	www/js/pages/settings/page.js
-	www/js/pages/settings/ai-section.js
-	www/js/pages/settings/backend-section.js
-	www/js/pages/settings/llamacpp-section.js
-	www/css/login.css
-	www/css/settings.css
+	frontend/js/app.js
+	frontend/js/login.js
+	frontend/js/browser-detect.js
+	frontend/js/boot/main.js
+	frontend/js/core/http.js
+	frontend/js/services/auth.js
+	frontend/js/shell/app-shell.js
+	frontend/js/pages/chat/page.js
+	frontend/js/pages/chat/session.js
+	frontend/js/pages/chat/clipboard.js
+	frontend/js/pages/settings/page.js
+	frontend/js/pages/settings/ai-section.js
+	frontend/js/pages/settings/backend-section.js
+	frontend/js/pages/settings/llamacpp-section.js
+	frontend/css/login.css
+	frontend/css/settings.css
 )
 
 for path in "${required_paths[@]}"; do
 	[[ -f "$path" ]] || { echo "[smoke] Missing required path: $path"; exit 1; }
 done
 
-if rg -n "from ['\"].*old/" www/js --glob '!www/js/old/**' >/dev/null; then
-	echo "[smoke] New frontend imports from www/js/old"
+if rg -n "from ['\"].*old/" frontend/js --glob '!frontend/js/old/**' >/dev/null; then
+	echo "[smoke] New frontend imports from frontend/js/old"
 	exit 1
 fi
 
-if rg -n 'style="' www/login.html www/pages/settings.html >/dev/null; then
+if rg -n 'style="' frontend/login.html frontend/pages/settings.html >/dev/null; then
 	echo "[smoke] Inline styles remain in login/settings HTML"
 	exit 1
 fi
@@ -52,16 +52,16 @@ import {
 	createSiblingCopy,
 	getNode,
 	spliceDeleteNode,
-} from './www/js/pages/chat/graph.js';
-import { getNodeRawTextContent, getNodeTextContent, buildPartsWithUpdatedText } from './www/js/pages/chat/message-parts.js';
-import { buildApiMessages, buildConversationHistory, parseStreamReasoning, parseStreamReasoningParts } from './www/js/pages/chat/payloads.js';
-import { getResolvedReasoningParts } from './www/js/pages/chat/reasoning-parts.js';
-import { shouldAutoOpenReasoningPhase } from './www/js/pages/chat/stream-view.js';
-import { buildContentContainer, buildReasoningElement, buildToolCallsElement, getMessageFileEditRollbacks } from './www/js/pages/chat/thread-view.js';
-import { getModelContextInfo, setModelMetadata, updateContextUI } from './www/js/pages/chat/context.js';
-import { coerceTheme } from './www/js/pages/settings/theme-section.js';
-import { renderMessageTextHtml } from './www/js/render/message.js';
-import { isFormattingOnlyTextContent, mapDomTextToTokenLogprobs } from './www/js/render/token-highlighting.js';
+} from './frontend/js/pages/chat/graph.js';
+import { getNodeRawTextContent, getNodeTextContent, buildPartsWithUpdatedText } from './frontend/js/pages/chat/message-parts.js';
+import { buildApiMessages, buildConversationHistory, parseStreamReasoning, parseStreamReasoningParts } from './frontend/js/pages/chat/payloads.js';
+import { getResolvedReasoningParts } from './frontend/js/pages/chat/reasoning-parts.js';
+import { shouldAutoOpenReasoningPhase } from './frontend/js/pages/chat/stream-view.js';
+import { buildContentContainer, buildReasoningElement, buildToolCallsElement, getMessageFileEditRollbacks } from './frontend/js/pages/chat/thread-view.js';
+import { getModelContextInfo, setModelMetadata, updateContextUI } from './frontend/js/pages/chat/context.js';
+import { coerceTheme } from './frontend/js/pages/settings/theme-section.js';
+import { renderMessageTextHtml } from './frontend/js/render/message.js';
+import { isFormattingOnlyTextContent, mapDomTextToTokenLogprobs } from './frontend/js/render/token-highlighting.js';
 
 const graph = createEmptyGraph();
 const user = appendNode(graph, { role: 'user', content: 'hello' });
@@ -260,12 +260,12 @@ assert.equal(historyWithLogprobs.includes('<logprob_confidence total_tokens=2 fl
 assert.equal(historyWithLogprobs.includes('[general ](HIGH=93%)'), true);
 assert.equal(historyWithLogprobs.includes('MEDIUM='), false);
 
-const markdownCss = readFileSync('./www/css/pages/chat/markdown.css', 'utf8');
+const markdownCss = readFileSync('./frontend/css/pages/chat/markdown.css', 'utf8');
 assert.match(markdownCss, /\.md-link\s*\{[^}]*border-bottom:\s*none;/s);
 assert.match(markdownCss, /\.md-link:hover\s*\{[^}]*border-bottom:\s*none;/s);
 assert.match(markdownCss, /\.md-table-wrapper\s*\{[^}]*overflow-x:\s*auto;/s);
 
-const composerCss = readFileSync('./www/css/pages/chat/composer.css', 'utf8');
+const composerCss = readFileSync('./frontend/css/pages/chat/composer.css', 'utf8');
 assert.match(composerCss, /\.chat-context\s*\{[^}]*min-width:\s*5ch;/s);
 
 const adjacentTableHtml = renderMessageTextHtml('Daily Outlook:\n| Date | Conditions |\n| :--- | :--- |\n| May 11 | Clear |');
@@ -274,7 +274,7 @@ assert.match(adjacentTableHtml, /<table class="md-table">/);
 assert.match(adjacentTableHtml, /<th class="md-table-header" align="left">Date<\/th>/);
 assert.match(adjacentTableHtml, /<td class="md-table-cell" align="left">Clear<\/td>/);
 
-const tokenHighlightingCss = readFileSync('./www/css/components/content/token-highlighting.css', 'utf8');
+const tokenHighlightingCss = readFileSync('./frontend/css/components/content/token-highlighting.css', 'utf8');
 assert.match(tokenHighlightingCss, /\.token-logprob-tooltip\s*\{/);
 
 setModelMetadata([{ id: 'lmstudio::route-model', context_length: 32768 }]);
@@ -608,6 +608,11 @@ const rawMath = renderMessageTextHtml('Inline math stays literal: $x^2$ and $$y 
 assert.equal(rawMath, '<p class="md-paragraph">Inline math stays literal: $x^2$ and $$y = mx + b$$</p>\n');
 EOF
 
+echo "[smoke] Checking frontend regressions"
+for test_file in tests/frontend/*.mjs; do
+	node "$test_file"
+done
+
 echo "[smoke] Validating bundled web-search manifests"
 node --input-type=module <<'EOF'
 import assert from 'node:assert/strict';
@@ -639,7 +644,7 @@ for (const file of files) {
 }
 EOF
 
-binary="${1:-backend/build/mimir}"
+binary="${1:-target/debug/mimir}"
 if [[ ! -x "$binary" ]]; then
 	echo "[smoke] Skipping backend smoke: binary not found at $binary"
 	exit 0
@@ -886,7 +891,7 @@ cat > "$tmpdir/data/settings.json" <<JSON
   "defaultModel": "",
   "aiTitleEnabled": false,
   "llamacppBackend": "auto",
-  "llamacppTag": "b8846"
+  "llamacppTag": "v0.5.0"
 }
 JSON
 
@@ -906,7 +911,7 @@ done
 
 base="http://127.0.0.1:$port"
 health="$(curl -sf "$base/health")"
-origin_header=("Origin: http://127.0.0.1:8080")
+origin_header=("Origin: $base")
 auth_before="$(curl -sf "$base/api/auth" -H "${origin_header[0]}")"
 setup="$(curl -sf -X POST "$base/api/auth/setup" -H "${origin_header[0]}" -H 'Content-Type: application/json' -d '{"password":"smoke-pass"}')"
 token="$(printf '%s' "$setup" | python3 -c 'import json,sys; print(json.load(sys.stdin)["sessionToken"])')"
@@ -915,6 +920,9 @@ validate="$(curl -sf "$base/api/auth/validate" -H "${origin_header[0]}" -H "${au
 put_chats="$(curl -sf -X PUT "$base/api/chats" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"chats":[],"currentChatId":"","pins":[]}')"
 get_chats="$(curl -sf "$base/api/chats" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 mcp_tools="$(curl -sf "$base/api/mcp/tools" -H "${origin_header[0]}" -H "${auth_header[0]}")"
+mcp_discover="$(curl -sf -X POST "$base/mcp" -H "${origin_header[0]}" -H "${auth_header[0]}" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: server/discover' -d '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}')"
+mcp_list="$(curl -sf -X POST "$base/mcp" -H "${origin_header[0]}" -H "${auth_header[0]}" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}')"
+mcp_get_status="$(curl -s -o /dev/null -w '%{http_code}' "$base/mcp" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 tool_packs="$(curl -sf "$base/api/tools/packs" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 llama_backend="$(curl -sf "$base/api/llamacpp/backend" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 put_chat="$(curl -sf -X PUT "$base/api/chats/smoke-logprobs" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"title":"Smoke Logprobs"}')"
@@ -936,6 +944,11 @@ saved_tool_chat="$(curl -sf "$base/api/chats/smoke-tool-call" -H "${origin_heade
 [[ "$put_chats" == *'"chats":['* ]]
 [[ "$get_chats" == *'"chats":['* ]]
 [[ "$mcp_tools" == *'"tools":['* ]]
+[[ "$mcp_discover" == *'"resultType":"complete"'* ]]
+[[ "$mcp_discover" == *'"supportedVersions":["2026-07-28"]'* ]]
+[[ "$mcp_list" == *'"name":"get_config"'* ]]
+[[ "$mcp_list" == *'"ttlMs":3600000'* ]]
+[[ "$mcp_get_status" == "405" ]]
 [[ "$tool_packs" == *'"id":"calculator"'* ]]
 [[ "$tool_packs" != *'diagnostic-test-tools'* ]]
 [[ "$llama_backend" == *'"available":['* ]]
