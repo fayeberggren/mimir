@@ -86,7 +86,7 @@ fn cancelled_tool_event(mut call: Value) -> Value {
     call["status"] = json!("cancelled");
     call["error"] = json!("Tool execution cancelled");
     call["modelOutput"] = call["error"].clone();
-    if call["approval"].is_object() {
+    if call["approval"]["status"] == "pending" {
         call["approval"]["status"] = json!("cancelled");
         call["approval"]["resolvedAt"] = json!(now_ms());
     }
@@ -334,5 +334,13 @@ mod tests {
         );
         assert_eq!(event["tool_call"]["status"], "cancelled");
         assert_eq!(event["tool_call"]["approval"]["status"], "cancelled");
+        for status in ["approved", "denied", "cancelled"] {
+            let approval = json!({"id": "approval", "status": status, "resolvedAt": 123});
+            let event = cancelled_tool_event(
+                json!({"id":"call","name":"edit","status":"executing","approval": approval}),
+            );
+            assert_eq!(event["tool_call"]["status"], "cancelled");
+            assert_eq!(event["tool_call"]["approval"], approval);
+        }
     }
 }
