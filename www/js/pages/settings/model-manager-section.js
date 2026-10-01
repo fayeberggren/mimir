@@ -28,8 +28,24 @@ function initModelManager(root) {
 	if (!searchInput || !searchBtn || !statusDiv || !resultsList || !sortSelect || !filterImage || !filterAudio || !localList) {
 		return () => {};
 	}
+	const controller = new AbortController();
+	const pollTimers = new Set();
+	let searchRequest = 0;
+	let localRequest = 0;
+	const fetchJson = async (url, options = {}) => {
+		const response = await fetch(url, { ...options, signal: controller.signal });
+		const data = await response.json();
+		controller.signal.throwIfAborted();
+		if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+		return data;
+	};
+	const stopPolling = (timer) => {
+		clearInterval(timer);
+		pollTimers.delete(timer);
+	};
 
 	function showStatus(message, type = 'info') {
+		if (controller.signal.aborted) return;
 		const classes = ['badge', 'settings-status-badge'];
 		if (type === 'success') classes.push('badge-success');
 		if (type === 'error') classes.push('badge-error');
@@ -37,10 +53,12 @@ function initModelManager(root) {
 	}
 
 	function renderSearchPlaceholder(message) {
+		if (controller.signal.aborted) return;
 		resultsList.innerHTML = placeholder(message);
 	}
 
 	function renderLocalPlaceholder(message) {
+		if (controller.signal.aborted) return;
 		localList.innerHTML = placeholder(message);
 	}
 
@@ -80,6 +98,7 @@ function initModelManager(root) {
 	}
 
 	async function searchModels() {
+		const request = ++searchRequest;
 		const query = searchInput.value.trim();
 		if (!query) {
 			showStatus('Enter a search query', 'warning');
@@ -94,8 +113,8 @@ function initModelManager(root) {
 			if (filterImage.checked) params.append('image_support', '1');
 			if (filterAudio.checked) params.append('audio_support', '1');
 
-			const response = await fetch(`/api/huggingface/search?${params.toString()}`);
-			const data = await response.json();
+			const data = await fetchJson(`/api/huggingface/search?${params.toString()}`);
+			if (request !== searchRequest) return;
 
 			if (data.error) {
 				showStatus(`Error: ${data.error}`, 'error');
@@ -112,6 +131,7 @@ function initModelManager(root) {
 			showStatus(`Found ${data.total} model(s)`, 'success');
 			renderResults(data.data);
 		} catch (error) {
+			if (controller.signal.aborted || request !== searchRequest) return;
 			showStatus(`Search failed: ${error.message}`, 'error');
 			resultsList.innerHTML = '';
 		}
@@ -123,8 +143,7 @@ function initModelManager(root) {
 		button.disabled = true;
 
 		try {
-			const response = await fetch(`/api/huggingface/files?model_id=${encodeURIComponent(modelId)}`);
-			const data = await response.json();
+			const data = await fetchJson(`/api/huggingface/files?model_id=${encodeURIComponent(modelId)}`);
 
 			if (data.error || !data.gguf || !data.gguf.length) {
 				showStatus('No GGUF files found', 'warning');
@@ -200,6 +219,7 @@ function initModelManager(root) {
 			wrapper.append(select, downloadBtn, cancelBtn);
 			area.appendChild(wrapper);
 		} catch (error) {
+			if (controller.signal.aborted) return;
 			showStatus(`Failed to list files: ${error.message}`, 'error');
 			button.textContent = originalText;
 			button.disabled = false;
@@ -209,7 +229,7 @@ function initModelManager(root) {
 	function startDownload(modelId, directoryName, ggufPath, mmprojPath, tokenizerPath, area) {
 		showStatus(`Starting download of ${modelId}…`);
 
-		fetch('/api/huggingface/download', {
+		fetchJson('/api/huggingface/download', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
@@ -220,7 +240,6 @@ function initModelManager(root) {
 				tokenizer_path: tokenizerPath,
 			}),
 		})
-			.then((response) => response.json())
 			.then((result) => {
 				if (result.status !== 'started') {
 					showStatus(`Download failed: ${result.error || 'Unknown error'}`, 'error');
@@ -239,36 +258,45 @@ function initModelManager(root) {
 				cancelBtn.className = 'btn settings-compact-button';
 				cancelBtn.textContent = 'Cancel';
 				cancelBtn.addEventListener('click', () => {
-					fetch('/api/huggingface/cancel-download', {
+					fetchJson('/api/huggingface/cancel-download', {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
 						body: JSON.stringify({ job_id: jobId }),
-					});
+					}).catch((error) => showStatus(`Could not cancel download: ${error.message}`, 'error'));
 				});
 				area.appendChild(cancelBtn);
 
+				let polling = false;
 				const pollTimer = setInterval(() => {
-					fetch(`/api/huggingface/download-status?job_id=${encodeURIComponent(jobId)}`)
-						.then((response) => response.json())
+					if (polling || controller.signal.aborted) return;
+					polling = true;
+					fetchJson(`/api/huggingface/download-status?job_id=${encodeURIComponent(jobId)}`)
 						.then((status) => {
 							if (status.status === 'completed') {
-								clearInterval(pollTimer);
+								stopPolling(pollTimer);
 								showStatus(`Downloaded → ${status.directory_name}`, 'success');
 								area.innerHTML = downloadButton(modelId);
 								loadLocalModels();
 							} else if (status.status === 'failed') {
-								clearInterval(pollTimer);
+								stopPolling(pollTimer);
 								showStatus(`Download failed: ${status.error || 'Unknown error'}`, 'error');
+								area.innerHTML = downloadButton(modelId);
+							} else if (status.status === 'cancelled') {
+								stopPolling(pollTimer);
+								showStatus('Download cancelled.');
 								area.innerHTML = downloadButton(modelId);
 							} else {
 								const percent = Math.round(status.percent || 0);
 								statusEl.textContent = `${status.current_file ? `${status.current_file} ` : ''}${percent}%`;
 							}
 						})
-						.catch(() => {});
+						.catch(() => {})
+						.finally(() => { polling = false; });
 				}, 500);
+				pollTimers.add(pollTimer);
 			})
 			.catch((error) => {
+				if (controller.signal.aborted) return;
 				showStatus(`Download failed: ${error.message}`, 'error');
 				area.innerHTML = downloadButton(modelId);
 			});
@@ -282,12 +310,11 @@ function initModelManager(root) {
 		button.disabled = true;
 
 		try {
-			const response = await fetch('/api/models', {
+			const result = await fetchJson('/api/models', {
 				method: 'DELETE',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ model_id: modelId }),
 			});
-			const result = await response.json();
 
 			if (result.status === 'deleted') {
 				showStatus(`Deleted ${modelId}`, 'success');
@@ -301,6 +328,7 @@ function initModelManager(root) {
 				button.disabled = false;
 			}
 		} catch (error) {
+			if (controller.signal.aborted) return;
 			showStatus(`Delete failed: ${error.message}`, 'error');
 			button.textContent = originalText;
 			button.disabled = false;
@@ -315,12 +343,11 @@ function initModelManager(root) {
 		showStatus(`Installing tokenizer for ${modelId}…`);
 
 		try {
-			const response = await fetch('/api/huggingface/install-tokenizer', {
+			const result = await fetchJson('/api/huggingface/install-tokenizer', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ model_id: modelId, directory_name: directoryName }),
 			});
-			const result = await response.json();
 
 			if (result.status === 'installed') {
 				showStatus(`Tokenizer installed (${result.files_downloaded} file(s))`, 'success');
@@ -331,6 +358,7 @@ function initModelManager(root) {
 				button.disabled = false;
 			}
 		} catch (error) {
+			if (controller.signal.aborted) return;
 			showStatus(`Tokenizer install failed: ${error.message}`, 'error');
 			button.textContent = originalText;
 			button.disabled = false;
@@ -338,9 +366,10 @@ function initModelManager(root) {
 	}
 
 	async function loadLocalModels() {
+		const request = ++localRequest;
 		try {
-			const response = await fetch('/api/models');
-			const data = await response.json();
+			const data = await fetchJson('/api/models');
+			if (request !== localRequest) return;
 			const localModels = (data.data || []).filter((model) => model.source === 'llamacpp');
 
 			if (!localModels.length) {
@@ -379,6 +408,7 @@ function initModelManager(root) {
 				localList.appendChild(card);
 			});
 		} catch {
+			if (controller.signal.aborted || request !== localRequest) return;
 			renderLocalPlaceholder('Failed to load');
 		}
 	}
@@ -414,6 +444,9 @@ function initModelManager(root) {
 	loadLocalModels();
 
 	return () => {
+		controller.abort();
+		for (const timer of pollTimers) clearInterval(timer);
+		pollTimers.clear();
 		searchBtn.removeEventListener('click', searchModels);
 		searchInput.removeEventListener('keypress', handleSearchKeyPress);
 		resultsList.removeEventListener('click', handleResultsClick);
