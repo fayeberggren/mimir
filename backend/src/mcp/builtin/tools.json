@@ -1,0 +1,1245 @@
+[
+  {
+    "name": "chat_notes",
+    "title": "Chat Notes",
+    "description": "Manage durable assistant notes scoped to the current chat. Use set_plan for quick planning, and use notes for decisions, assumptions, preferences, open questions, and context that should remain available later in this chat.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "upsert",
+            "set_plan",
+            "delete",
+            "clear"
+          ],
+          "description": "list returns notes. upsert creates or updates a note. set_plan creates or replaces the special active plan note. delete removes one note. clear removes all notes, or notes matching category when category is provided."
+        },
+        "note_id": {
+          "type": "string",
+          "description": "Required for delete. Optional for upsert; omit to create a generated note id. set_plan always uses note_id plan."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short note title. Optional for upsert and set_plan."
+        },
+        "content": {
+          "type": "string",
+          "description": "Note body. Required when creating a note and always required for set_plan."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "note",
+            "plan",
+            "decision",
+            "preference",
+            "context",
+            "question"
+          ],
+          "description": "Optional note category. list and clear can filter by category."
+        },
+        "max_notes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "Maximum notes to return. Defaults to 100."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "todo_list",
+    "title": "TODO List",
+    "description": "Manage a durable TODO list scoped to the current chat for assistant task tracking, execution plans, and progress updates.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "add",
+            "update",
+            "delete",
+            "clear",
+            "clear_completed",
+            "replace_all"
+          ],
+          "description": "list returns TODOs. add creates one item. update modifies one item. delete removes one item. clear removes all items or items matching status. clear_completed removes done/cancelled items. replace_all replaces the full TODO list from items."
+        },
+        "item_id": {
+          "type": "string",
+          "description": "Required for update and delete."
+        },
+        "title": {
+          "type": "string",
+          "description": "TODO title. Required for add, optional for update."
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional TODO details."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "in_progress",
+            "done",
+            "cancelled"
+          ],
+          "description": "TODO status for update, or a list/clear filter."
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "low",
+            "normal",
+            "high"
+          ],
+          "description": "Optional priority for add, update, or replace_all items."
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "description": "Replacement items for replace_all.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "item_id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "details": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "in_progress",
+                  "done",
+                  "cancelled"
+                ]
+              },
+              "priority": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "normal",
+                  "high"
+                ]
+              }
+            },
+            "required": [
+              "title"
+            ]
+          }
+        },
+        "max_items": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Maximum TODO items to return. Defaults to 100."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "calculate",
+    "title": "Calculate",
+    "description": "Evaluate direct scientific calculator operations such as arithmetic, powers, roots, logs, trig, rounding, aggregates, and constants.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "add",
+            "subtract",
+            "multiply",
+            "divide",
+            "mod",
+            "power",
+            "root",
+            "sqrt",
+            "abs",
+            "negate",
+            "exp",
+            "ln",
+            "log10",
+            "log2",
+            "sin",
+            "cos",
+            "tan",
+            "asin",
+            "acos",
+            "atan",
+            "atan2",
+            "floor",
+            "ceil",
+            "trunc",
+            "round",
+            "min",
+            "max",
+            "sum",
+            "avg",
+            "pi",
+            "tau",
+            "e"
+          ]
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 0
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "angle_unit": {
+              "type": "string",
+              "enum": [
+                "radian",
+                "degree"
+              ]
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            }
+          }
+        }
+      },
+      "required": [
+        "op"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "calculate_batch",
+    "title": "Calculate Batch",
+    "description": "Run sandboxed Python for repetitive math, list processing, and other batch-style calculations. The program must assign a JSON-serializable `result`.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "program": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "program"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "run_command",
+    "title": "Run CLI Command",
+    "description": "Run a bounded shell command inside a bubblewrap sandbox rooted at the active AI working directory. Read-only inspection commands run automatically; touchy or mutating operations such as rm, redirects, chmod, mv, git reset, and network-enabled commands require approval first.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Shell command to run from the active AI working directory inside the sandbox."
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 60000,
+          "description": "Maximum runtime in milliseconds. Defaults to 15000."
+        },
+        "max_output_chars": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 200000,
+          "description": "Maximum combined stdout/stderr characters to retain before stopping the command. Defaults to 20000."
+        },
+        "allow_network": {
+          "type": "boolean",
+          "description": "Allow network access inside the sandbox. Defaults to false and always requires approval when true."
+        }
+      },
+      "required": [
+        "command"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_file",
+    "title": "Read File",
+    "description": "Read a bounded slice from a local text file by path. The content field is always the exact file text slice, never prefixed with synthetic line numbers. Returns document version, encoding, EOL style, trailing-newline state, compact line metadata, truncation state, and the next line to request when more content remains.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "max_lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "max_chars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200000
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "plain",
+            "numbered"
+          ],
+          "description": "Defaults to plain. numbered adds numbered_content as a separate rendered view; content remains exact file text."
+        },
+        "include_line_numbers": {
+          "type": "boolean",
+          "description": "Deprecated alias for include_numbered_view. When true, line numbers are returned in numbered_content; content remains exact file text."
+        },
+        "include_numbered_view": {
+          "type": "boolean",
+          "description": "When true, also return numbered_content as a separate rendered view for orientation. The content field remains exact file text."
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "change_working_directory",
+    "title": "Change Working Directory",
+    "description": "Change the AI tool session's working directory. This affects subsequent relative paths used by filesystem and file-reading tools without changing the backend process directory.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "directory_tree",
+    "title": "Directory Tree",
+    "description": "Return a bounded recursive tree for a local directory relative to the current AI working directory unless an absolute path is provided.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "max_depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "max_entries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "include_hidden": {
+          "type": "boolean"
+        },
+        "dirs_only": {
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_file",
+    "title": "Edit File",
+    "description": "Create or modify a text file inside the active workspace directory. The primary contract is version-guarded range edits over exact file text, with convenience line operations for common cases. Every real edit writes a checkpoint before changing the file.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "operation": {
+          "type": "string",
+          "enum": [
+            "write",
+            "append",
+            "replace",
+            "edit",
+            "set_end_of_line",
+            "set_line",
+            "replace_line",
+            "replace_lines",
+            "insert_before",
+            "insert_before_line",
+            "insert_after",
+            "insert_after_line",
+            "delete_line",
+            "delete_lines"
+          ],
+          "description": "edit applies transactional range edits. write replaces the entire file, append adds a line-aware block at EOF, replace swaps literal text, set_end_of_line converts document line endings, set_line/replace_line changes one line body while preserving its line ending, replace_lines swaps an inclusive line range, insert_before/after insert whole line blocks around an anchor line, and delete_line/delete_lines remove line ranges."
+        },
+        "expected_version": {
+          "type": "string",
+          "description": "Required for every edit. Use the version returned by read_file. Use the literal string \"missing\" only when intentionally creating a file that does not yet exist."
+        },
+        "content": {
+          "type": "string",
+          "description": "Required for write, append, set_line/replace_line, replace_lines, insert_before/insert_after, and their *_line aliases. For append, content is added as a line block at EOF: line endings are normalized to the document EOL, a missing boundary before the appended block is added, and a missing trailing line ending is added. For set_line this is the new line body without a newline. For replace_lines and range edit text, line endings are normalized to the document EOL. For inserts this is a line block; a missing trailing line ending is added automatically, and an empty string inserts a blank line."
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "description": "Required for operation=edit. Applies all edits transactionally against the original document. Positions use 1-based line and 0-based column offsets; ranges are end-exclusive. To include a line break, end the range at column 0 of the next line.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "insert",
+                  "replace",
+                  "delete"
+                ]
+              },
+              "at": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  },
+                  "column": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              "range": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "start": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "line": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      "column": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000
+                      }
+                    }
+                  },
+                  "end": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "line": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000
+                      },
+                      "column": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000
+                      }
+                    }
+                  }
+                }
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          }
+        },
+        "old_text": {
+          "type": "string",
+          "description": "Required for replace operations. The edit is rejected if this text is missing or ambiguous unless replace_all is true."
+        },
+        "new_text": {
+          "type": "string",
+          "description": "Replacement text for replace operations."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000,
+          "description": "1-based line number for set_line/replace_line, delete_line, insert_before/insert_after, and aliases. insert_before with line 1 may create content in an empty existing file."
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000,
+          "description": "1-based inclusive start line for replace_lines and delete_lines."
+        },
+        "end_line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000,
+          "description": "1-based inclusive end line for replace_lines and delete_lines. Defaults to start_line when omitted."
+        },
+        "expected_old_text": {
+          "type": "string",
+          "description": "Optional safety check. For set_line and insert anchors, compare with the current line body without the line ending. For replace_lines and delete_lines, compare with the exact targeted range including line endings."
+        },
+        "replace_all": {
+          "type": "boolean",
+          "description": "Only used by replace. When false, ambiguous old_text matches are rejected."
+        },
+        "create_if_missing": {
+          "type": "boolean",
+          "description": "Defaults to true for write and append, false for targeted edits."
+        },
+        "create_parent_directories": {
+          "type": "boolean"
+        },
+        "eol": {
+          "type": "string",
+          "enum": [
+            "lf",
+            "crlf"
+          ],
+          "description": "Required for set_end_of_line."
+        }
+      },
+      "required": [
+        "path",
+        "operation",
+        "expected_version"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_working_directory",
+    "title": "Get Working Directory",
+    "description": "Return the current working directory used for relative paths in filesystem and file-reading tool calls.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_directory",
+    "title": "List Directory",
+    "description": "List files and folders in a local directory relative to the current AI working directory unless an absolute path is provided.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "max_entries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "include_hidden": {
+          "type": "boolean"
+        },
+        "dirs_only": {
+          "type": "boolean"
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "test_internet_connection",
+    "title": "Test Internet Connection",
+    "description": "Return whether WAN is reachable. When reachable, measure WAN download speed, upload speed, latency, and jitter. Also measure local TCP loopback download speed, upload speed, latency, and jitter for the localhost ecosystem.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include_wan": {
+          "type": "boolean",
+          "description": "Whether to run WAN probes. Defaults to true."
+        },
+        "include_local": {
+          "type": "boolean",
+          "description": "Whether to run the localhost loopback benchmark. Defaults to true."
+        },
+        "latency_samples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Number of WAN latency samples. Defaults to 5."
+        },
+        "local_latency_samples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Number of localhost latency samples. Defaults to 5."
+        },
+        "wan_download_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 134217728,
+          "description": "Bytes to download for the WAN speed test. Defaults to 8388608."
+        },
+        "wan_upload_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 134217728,
+          "description": "Bytes to upload for the WAN speed test. Defaults to 2097152."
+        },
+        "local_test_bytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 134217728,
+          "description": "Bytes to transfer each direction for the local loopback speed test. Defaults to 33554432."
+        },
+        "http_timeout_ms": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 30000,
+          "description": "Timeout per WAN HTTP probe. Defaults to 8000."
+        },
+        "wan_latency_url": {
+          "type": "string",
+          "description": "Optional HTTPS endpoint used for WAN latency checks."
+        },
+        "wan_download_url": {
+          "type": "string",
+          "description": "Optional HTTPS endpoint used for WAN download testing."
+        },
+        "wan_upload_url": {
+          "type": "string",
+          "description": "Optional HTTPS endpoint used for WAN upload testing."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "inspect_local_ecosystem",
+    "title": "Inspect Local Ecosystem",
+    "description": "Return a structured snapshot of the local machine: OS type and version, best-effort OS age, CPU, GPU names resolved from the local PCI ID catalog when available, RAM module details when exposed by the OS, storage, kernel version, installed software surface, and other runtime facts.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_weather",
+    "title": "Get Weather",
+    "description": "Get compact current and daily weather for the user's configured weather location. Optional dates use YYYY-MM-DD and are resolved in the matched location timezone.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start_date": {
+          "type": "string",
+          "description": "Optional start date in YYYY-MM-DD format. Leave blank for current conditions and a short forecast. Explicit ranges are limited to 7 days."
+        },
+        "end_date": {
+          "type": "string",
+          "description": "Optional end date in YYYY-MM-DD format. Defaults to start_date when start_date is set."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "fetch_url",
+    "title": "Fetch URL",
+    "description": "Fetch a live URL, respect robots and sitemap discovery, canonicalise it, deduplicate the content, and add or refresh it in the local search index.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "force_refresh": {
+          "type": "boolean"
+        },
+        "queue_discovered": {
+          "type": "boolean"
+        },
+        "max_queue_links": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "allow_cross_host": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "url"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "open_result",
+    "title": "Open Search Result",
+    "description": "Open a stored indexed result by document id and return cleaned text, metadata, deduplication state, and discovered links.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "doc_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_chars": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 100000
+        },
+        "include_links": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "doc_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "related_results",
+    "title": "Related Results",
+    "description": "Find related indexed documents using outgoing links, same-host neighbors, and document similarity signals.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "doc_id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "mixed",
+            "linked",
+            "same_host"
+          ]
+        }
+      },
+      "required": [
+        "doc_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "search_status",
+    "title": "Search Status",
+    "description": "Return index size, crawl queue depth, freshness information, worker health, and storage details for the web search subsystem.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "search_web",
+    "title": "Search Web",
+    "description": "Search the indexed web corpus using BM25-style lexical ranking, with live web fallback and index bootstrapping when local results are unavailable.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "site_allow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16
+        },
+        "site_block": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16
+        },
+        "freshness_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3650
+        },
+        "language": {
+          "type": "string"
+        },
+        "safe_mode": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "create_draft",
+    "title": "Create Draft",
+    "description": "Create or replace the temporary assistant draft.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "content"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "org.codeberg.faevon.mimir/kind": "draft_editor"
+    }
+  },
+  {
+    "name": "annotate_issue",
+    "title": "Annotate Issue",
+    "description": "Record a concrete review note against the draft.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "span": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "recommended_action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "severity",
+        "note"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "org.codeberg.faevon.mimir/kind": "draft_editor"
+    }
+  },
+  {
+    "name": "replace_text",
+    "title": "Replace Text",
+    "description": "Replace a targeted span in the assistant draft.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "replacement": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "target",
+        "replacement"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "org.codeberg.faevon.mimir/kind": "draft_editor"
+    }
+  },
+  {
+    "name": "insert_after",
+    "title": "Insert After",
+    "description": "Insert text after a targeted draft span.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "insertion": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "target",
+        "insertion"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "org.codeberg.faevon.mimir/kind": "draft_editor"
+    }
+  },
+  {
+    "name": "delete_text",
+    "title": "Delete Text",
+    "description": "Delete a targeted span from the draft.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "occurrence": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "target"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "org.codeberg.faevon.mimir/kind": "draft_editor"
+    }
+  },
+  {
+    "name": "commit_final",
+    "title": "Commit Final",
+    "description": "Commit the current draft as the final answer.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "change_summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "change_summary"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "org.codeberg.faevon.mimir/kind": "draft_editor"
+    }
+  },
+  {
+    "name": "get_config",
+    "title": "Read Settings",
+    "description": "Read Mimir settings.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_config",
+    "title": "Update Settings",
+    "description": "Update provided Mimir settings after user approval.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultModel": {
+          "type": "string"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "systemPrompt": {
+          "type": "string"
+        },
+        "fallbackMaxOutputTokens": {
+          "type": "integer"
+        },
+        "chatResponseMode": {
+          "type": "string",
+          "enum": [
+            "fast",
+            "live"
+          ]
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "rollback_file_edit",
+    "title": "Roll Back File Edit",
+    "description": "Restore a checkpoint after user approval, preserving changes made since that checkpoint.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workspace_directory": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "checkpoint_id",
+        "workspace_directory"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

@@ -1,4 +1,5 @@
 use super::graph::validate_graph;
+use crate::mcp::migration::migrate_scope;
 use crate::{
     AppState,
     http::{ApiError, ApiResult},
@@ -23,12 +24,11 @@ pub fn routes() -> Router<Arc<AppState>> {
 
 async fn get_chats(State(state): State<Arc<AppState>>, headers: HeaderMap) -> ApiResult {
     state.auth.require_session(&headers)?;
+    let servers = state.mcp.server_ids().await;
     tokio::task::spawn_blocking(move || {
-        state
-            .chats
-            .load_summaries()
-            .map(Json)
-            .map_err(ApiError::from)
+        let mut root = state.chats.load_summaries()?;
+        migrate_chat_selections(&mut root, &servers);
+        Ok(Json(root))
     })
     .await
     .map_err(|error| ApiError::internal(error.to_string()))?
@@ -37,12 +37,14 @@ async fn get_chats(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Ap
 async fn put_chats(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    Json(body): Json<Value>,
+    Json(mut body): Json<Value>,
 ) -> ApiResult {
     state.auth.require_session(&headers)?;
     if !body.is_object() {
         return Err(ApiError::bad_request("Chat summaries must be an object"));
     }
+    let servers = state.mcp.server_ids().await;
+    migrate_chat_selections(&mut body, &servers);
     tokio::task::spawn_blocking(move || {
         state
             .chats
@@ -60,12 +62,14 @@ async fn get_chat(
     Path(id): Path<String>,
 ) -> ApiResult {
     state.auth.require_session(&headers)?;
+    let servers = state.mcp.server_ids().await;
     tokio::task::spawn_blocking(move || {
-        state
+        let mut chat = state
             .chats
             .load_chat(&id)?
-            .map(Json)
-            .ok_or_else(|| ApiError::not_found("Chat not found"))
+            .ok_or_else(|| ApiError::not_found("Chat not found"))?;
+        migrate_chat_selections(&mut chat, &servers);
+        Ok(Json(chat))
     })
     .await
     .map_err(|error| ApiError::internal(error.to_string()))?
@@ -83,6 +87,8 @@ async fn put_chat(
     }
     validate_graph(&body).map_err(|error| ApiError::bad_request(error.to_string()))?;
     body["id"] = json!(id);
+    let servers = state.mcp.server_ids().await;
+    migrate_chat_selections(&mut body, &servers);
     tokio::task::spawn_blocking(move || {
         state
             .chats
@@ -108,4 +114,19 @@ async fn delete_chat(
     })
     .await
     .map_err(|error| ApiError::internal(error.to_string()))?
+}
+
+fn migrate_chat_selections(value: &mut Value, servers: &[String]) {
+    if let Some(chats) = value.get_mut("chats").and_then(Value::as_array_mut) {
+        for chat in chats {
+            migrate_chat_selections(chat, servers);
+        }
+    }
+    if let Some(scope) = value.get("toolScope") {
+        let (scope, warnings) = migrate_scope(scope, servers);
+        value["toolScope"] = scope;
+        if !warnings.is_empty() {
+            value["toolScopeMigrationWarnings"] = json!(warnings);
+        }
+    }
 }

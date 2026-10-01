@@ -1,17 +1,13 @@
 // UI setup for chat toolbar controls: dropdowns, model selector, tools toggle, file upload.
 
-import { getModels, getToolPacks } from '../../core/http.js';
+import { getModels } from '../../core/http.js';
 import { setModelMetadata, getModelContextLength, updateContextUI } from './context.js';
 import {
 	getChatModel,
 	getCurrentChatId,
-	getChatToolScope,
 	setChatModel,
-	setChatToolScope,
 	setLastSelectedModel,
 	getLastSelectedModel,
-	getLastSelectedToolScope,
-	setLastSelectedToolScope,
 } from './repository.js';
 import * as SettingsStore from '../../services/settings.js';
 
@@ -62,114 +58,6 @@ export function initDropdowns(root, signal) {
 			});
 		}
 	}, { signal });
-}
-
-// ─── Tools toggle ─────────────────────────────────────────────────────────────
-
-export function initTools(root, signal) {
-	const toolsDropdown = root.querySelector('[data-dropdown="tools"]');
-	if (!toolsDropdown) return;
-	const menu = toolsDropdown.querySelector('.chat-dropdown-menu');
-	if (!menu) return;
-
-	root._toolPackCache = [];
-
-	const getDefaultEnabledPackIds = () => (
-		Array.isArray(root._toolPackCache) ? root._toolPackCache : []
-	)
-		.filter((pack) => pack?.defaultEnabled === true)
-		.map((pack) => String(pack.id || ''))
-		.filter(Boolean);
-
-	const getActiveScopePackIds = (toolScope) => (
-		toolScope?.useDefaultPacks === true
-			? getDefaultEnabledPackIds()
-			: Array.isArray(toolScope?.enabledPackIds)
-				? toolScope.enabledPackIds
-				: []
-	);
-
-	const syncSelection = () => {
-		const chatId = getCurrentChatId();
-		const toolScope = chatId
-			? getChatToolScope(chatId)
-			: (getLastSelectedToolScope() || { useDefaultPacks: true, enabledPackIds: [] });
-		if (chatId) setLastSelectedToolScope(toolScope);
-		const enabled = new Set(getActiveScopePackIds(toolScope));
-		const checkboxes = [...menu.querySelectorAll('input[type="checkbox"][name="tool-pack"]')];
-		checkboxes.forEach((cb) => {
-			cb.checked = enabled.has(cb.value);
-		});
-		toolsDropdown.classList.toggle('has-enabled-tools', enabled.size > 0);
-	};
-
-	const renderPacks = async () => {
-		try {
-			const response = await getToolPacks();
-			const packs = Array.isArray(response?.packs) ? response.packs : [];
-			root._toolPackCache = packs;
-			menu.innerHTML = '';
-
-			if (packs.length === 0) {
-				const empty = document.createElement('div');
-				empty.className = 'chat-tool-empty';
-				empty.textContent = 'No tool packs available';
-				menu.appendChild(empty);
-				toolsDropdown.classList.remove('has-enabled-tools');
-				return;
-			}
-
-			for (const pack of packs) {
-				const label = document.createElement('label');
-				label.className = 'chat-tool-toggle';
-				label.innerHTML = `
-					<input type="checkbox" name="tool-pack" value="${pack.id}" />
-					<span class="chat-tool-check" aria-hidden="true">
-						<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-							<path d="M20 6L9 17l-5-5" />
-						</svg>
-					</span>
-					<span class="chat-tool-label">${pack.title}</span>
-				`;
-				const meta = document.createElement('span');
-				meta.className = 'chat-tool-meta';
-				const sourceType = pack.sourceType || pack.source_type || 'system';
-				const toolCount = Number(pack.toolCount || 0);
-				meta.textContent = `${sourceType} • ${toolCount} tool${toolCount === 1 ? '' : 's'}`;
-				label.appendChild(meta);
-				menu.appendChild(label);
-			}
-
-			[...menu.querySelectorAll('input[type="checkbox"][name="tool-pack"]')].forEach((cb) => {
-				cb.addEventListener('change', () => {
-					const chatId = getCurrentChatId();
-					const enabledPackIds = [...menu.querySelectorAll('input[type="checkbox"][name="tool-pack"]:checked')]
-						.map((input) => input.value);
-					if (chatId) {
-						setChatToolScope(chatId, enabledPackIds, { useDefaultPacks: false });
-					} else {
-						setLastSelectedToolScope({ useDefaultPacks: false, enabledPackIds });
-					}
-					syncSelection();
-					root._updateLiveContext?.();
-				}, { signal });
-			});
-
-			syncSelection();
-		} catch (err) {
-			console.error('Failed to load tool packs:', err);
-			menu.innerHTML = '';
-			const error = document.createElement('div');
-			error.className = 'chat-tool-empty';
-			error.textContent = 'Could not load tool packs';
-			menu.appendChild(error);
-			toolsDropdown.classList.remove('has-enabled-tools');
-		}
-	};
-
-	root._syncToolPackPicker = syncSelection;
-	root._reloadToolPackPicker = renderPacks;
-	renderPacks();
 }
 
 // ─── File upload ──────────────────────────────────────────────────────────────

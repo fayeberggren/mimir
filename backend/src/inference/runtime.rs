@@ -526,9 +526,6 @@ mod tests {
             models_dir: root.join("models"),
             settings_path: root.join("settings.json"),
             mcp_config_path: root.join("mcp.json"),
-            tooling_config_path: root.join("tooling.json"),
-            system_toolpacks_dir: root.join("toolpacks"),
-            user_toolpacks_dir: root.join("user-toolpacks"),
         };
         let config =
             std::sync::Arc::new(crate::config::Config::new(paths.settings_path.clone()).unwrap());

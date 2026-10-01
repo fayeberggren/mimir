@@ -24,12 +24,12 @@ fn mime(path: &str) -> &'static str {
     }
 }
 pub(super) async fn frontend(uri: Uri, method: Method) -> Response {
-    if method != Method::GET && method != Method::HEAD {
-        return StatusCode::METHOD_NOT_ALLOWED.into_response();
-    }
     let path = uri.path().trim_start_matches('/');
     if path.starts_with("api/") || path == "mcp" {
         return ApiError::not_found("Route not found").into_response();
+    }
+    if method != Method::GET && method != Method::HEAD {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
     let path = if path.is_empty() { "index.html" } else { path };
     let file = FRONTEND.get_file(path).or_else(|| {

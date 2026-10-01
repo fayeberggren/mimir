@@ -95,7 +95,7 @@ async fn by_chat_path(
 
 async fn cancel(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> ApiResult {
     state.tasks.cancel_task(&id);
-    state.tools.cancel_task(&id);
+    state.mcp.cancel_task(&id);
     Ok(Json(json!({"status": "cancelled", "task_id": id})))
 }
 
@@ -207,6 +207,6 @@ async fn legacy_stream(
 async fn legacy_stop(State(state): State<Arc<AppState>>, Json(body): Json<Value>) -> ApiResult {
     let id = str_field(&body, "stream_id");
     state.tasks.cancel_task(id);
-    state.tools.cancel_task(id);
+    state.mcp.cancel_task(id);
     Ok(Json(json!({"status": "stopped"})))
 }

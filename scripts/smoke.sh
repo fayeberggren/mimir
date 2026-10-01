@@ -613,37 +613,6 @@ for test_file in tests/frontend/*.mjs; do
 	node "$test_file"
 done
 
-echo "[smoke] Validating bundled web-search manifests"
-node --input-type=module <<'EOF'
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-
-const files = [
-	'backend/toolpacks/websearch/tools/search_web.json',
-	'backend/toolpacks/websearch/tools/open_result.json',
-	'backend/toolpacks/websearch/tools/fetch_url.json',
-	'backend/toolpacks/websearch/tools/related_results.json',
-	'backend/toolpacks/websearch/tools/search_status.json',
-];
-
-const expectedHandlers = new Map([
-	['search_web.json', 'websearch_search'],
-	['open_result.json', 'websearch_open_result'],
-	['fetch_url.json', 'websearch_fetch_url'],
-	['related_results.json', 'websearch_related_results'],
-	['search_status.json', 'websearch_status'],
-]);
-
-for (const file of files) {
-	const json = JSON.parse(readFileSync(file, 'utf8'));
-	const name = file.split('/').at(-1);
-	assert.equal(json.executor, 'native', `${file} must use the native executor`);
-	assert.equal(json.native?.handler, expectedHandlers.get(name), `${file} has the wrong native handler`);
-	assert.equal(JSON.stringify(json).includes('example.com'), false, `${file} still references example.com`);
-	assert.equal(JSON.stringify(json).includes('"http"'), false, `${file} should not define an HTTP executor payload`);
-}
-EOF
-
 binary="${1:-target/debug/mimir}"
 if [[ ! -x "$binary" ]]; then
 	echo "[smoke] Skipping backend smoke: binary not found at $binary"
@@ -807,72 +776,17 @@ class Handler(BaseHTTPRequestHandler):
                 {"choices": [{"finish_reason": "stop", "delta": {}}]},
             ]
         elif wants_calculator and tool_result_count == 0:
+            functions = [tool.get("function", {}) for tool in payload.get("tools", [])]
+            selected = [function for function in functions if function.get("name", "").split("__")[-1] == "calculate"]
+            assert len(selected) == 1, functions
             events = [
-                {
-                    "choices": [
-                        {
-                            "delta": {
-                                "tool_calls": [
-                                    {
-                                        "index": 0,
-                                        "id": "call_search_calculator",
-                                        "function": {
-                                            "name": "search_tool_catalog",
-                                            "arguments": "{\"query\":\"math calculator arithmetic\",\"limit\":4}",
-                                        },
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                },
+                {"choices": [{"delta": {"tool_calls": [{
+                    "index": 0, "id": "call_calculate",
+                    "function": {"name": selected[0]["name"], "arguments": "{\"op\":\"multiply\",\"args\":[6,7]}"},
+                }]}}]},
                 {"choices": [{"finish_reason": "tool_calls", "delta": {}}]},
             ]
-        elif wants_calculator and tool_result_count == 1:
-            events = [
-                {
-                    "choices": [
-                        {
-                            "delta": {
-                                "tool_calls": [
-                                    {
-                                        "index": 0,
-                                        "id": "call_load_calculator",
-                                        "function": {
-                                            "name": "load_tool_definitions",
-                                            "arguments": "{\"tool_ids\":[\"calculator/calculate\"]}",
-                                        },
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                },
-                {"choices": [{"finish_reason": "tool_calls", "delta": {}}]},
-            ]
-        elif wants_calculator and tool_result_count == 2:
-            events = [
-                {
-                    "choices": [
-                        {
-                            "delta": {
-                                "tool_calls": [
-                                    {
-                                        "index": 0,
-                                        "id": "call_calculate",
-                                        "function": {
-                                            "name": "calculator__calculate",
-                                            "arguments": "{\"op\":\"multiply\",\"args\":[6,7]}",
-                                        },
-                                    }
-                                ]
-                            }
-                        }
-                    ]
-                },
-                {"choices": [{"finish_reason": "tool_calls", "delta": {}}]},
-            ]
-        elif wants_calculator and tool_result_count >= 3:
+        elif wants_calculator and tool_result_count >= 1:
             events = [
                 {
                     "choices": [
@@ -974,11 +888,11 @@ auth_header=("Authorization: Bearer $token")
 validate="$(curl -sf "$base/api/auth/validate" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 put_chats="$(curl -sf -X PUT "$base/api/chats" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"chats":[],"currentChatId":"","pins":[]}')"
 get_chats="$(curl -sf "$base/api/chats" -H "${origin_header[0]}" -H "${auth_header[0]}")"
-mcp_tools="$(curl -sf "$base/api/mcp/tools" -H "${origin_header[0]}" -H "${auth_header[0]}")"
+mcp_servers="$(curl -sf "$base/api/mcp/servers" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 mcp_discover="$(curl -sf -X POST "$base/mcp" -H "${origin_header[0]}" -H "${auth_header[0]}" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: server/discover' -d '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}')"
 mcp_list="$(curl -sf -X POST "$base/mcp" -H "${origin_header[0]}" -H "${auth_header[0]}" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}')"
 mcp_get_status="$(curl -s -o /dev/null -w '%{http_code}' "$base/mcp" -H "${origin_header[0]}" -H "${auth_header[0]}")"
-tool_packs="$(curl -sf "$base/api/tools/packs" -H "${origin_header[0]}" -H "${auth_header[0]}")"
+old_tool_packs_status="$(curl -s -o /dev/null -w '%{http_code}' "$base/api/tools/packs" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 llama_backend="$(curl -sf "$base/api/llamacpp/backend" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 put_chat="$(curl -sf -X PUT "$base/api/chats/smoke-logprobs" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"title":"Smoke Logprobs"}')"
 task_submit="$(curl -sf -X POST "$base/api/tasks/generate" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"model":"stub-model","prompt":"User: hello","max_tokens":32,"logprobs":true,"chat_id":"smoke-logprobs"}')"
@@ -986,8 +900,8 @@ task_id="$(printf '%s' "$task_submit" | python3 -c 'import json,sys; print(json.
 task_wait="$(curl -sf "$base/api/tasks/$task_id/wait" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 task_status="$(curl -sf "$base/api/tasks/$task_id" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 saved_chat="$(curl -sf "$base/api/chats/smoke-logprobs" -H "${origin_header[0]}" -H "${auth_header[0]}")"
-put_tool_chat="$(curl -sf -X PUT "$base/api/chats/smoke-tool-call" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"title":"Smoke Tool Call","toolScope":{"enabledPackIds":["calculator"]}}')"
-tool_task_submit="$(curl -sf -X POST "$base/api/tasks/generate" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"model":"stub-model","prompt":"User: use tools to work out 6 * 7","max_tokens":64,"chat_id":"smoke-tool-call","tool_scope":{"enabledPackIds":["calculator"]}}')"
+put_tool_chat="$(curl -sf -X PUT "$base/api/chats/smoke-tool-call" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"title":"Smoke Tool Call","toolScope":{"useDefaultTools":false,"tools":[{"server":"builtin","name":"calculate"}]}}')"
+tool_task_submit="$(curl -sf -X POST "$base/api/tasks/generate" -H "${origin_header[0]}" -H 'Content-Type: application/json' -H "${auth_header[0]}" -d '{"model":"stub-model","prompt":"User: use tools to work out 6 * 7","max_tokens":64,"chat_id":"smoke-tool-call","tool_scope":{"useDefaultTools":false,"tools":[{"server":"builtin","name":"calculate"}]}}')"
 tool_task_id="$(printf '%s' "$tool_task_submit" | python3 -c 'import json,sys; print(json.load(sys.stdin)["task_id"])')"
 tool_task_wait="$(curl -sf "$base/api/tasks/$tool_task_id/wait" -H "${origin_header[0]}" -H "${auth_header[0]}")"
 tool_task_status="$(curl -sf "$base/api/tasks/$tool_task_id" -H "${origin_header[0]}" -H "${auth_header[0]}")"
@@ -998,14 +912,17 @@ saved_tool_chat="$(curl -sf "$base/api/chats/smoke-tool-call" -H "${origin_heade
 [[ "$validate" == *'"valid":true'* ]]
 [[ "$put_chats" == *'"chats":['* ]]
 [[ "$get_chats" == *'"chats":['* ]]
-[[ "$mcp_tools" == *'"tools":['* ]]
+[[ "$mcp_servers" == *'"servers":['* ]]
+[[ "$mcp_servers" == *'"id":"builtin"'* ]]
+[[ "$mcp_servers" == *'"name":"calculate"'* ]]
 [[ "$mcp_discover" == *'"resultType":"complete"'* ]]
 [[ "$mcp_discover" == *'"supportedVersions":["2026-07-28"]'* ]]
 [[ "$mcp_list" == *'"name":"get_config"'* ]]
+[[ "$mcp_list" == *'"name":"calculate"'* ]]
 [[ "$mcp_list" == *'"ttlMs":3600000'* ]]
+[[ "$mcp_list" == *'"cacheScope":"public"'* ]]
 [[ "$mcp_get_status" == "405" ]]
-[[ "$tool_packs" == *'"id":"calculator"'* ]]
-[[ "$tool_packs" != *'diagnostic-test-tools'* ]]
+[[ "$old_tool_packs_status" == "404" ]]
 [[ "$llama_backend" == *'"available":['* ]]
 [[ "$put_chat" == *'"id":"smoke-logprobs"'* ]]
 [[ "$put_tool_chat" == *'"id":"smoke-tool-call"'* ]]
@@ -1044,15 +961,15 @@ assert assistant_nodes, chat
 assistant = assistant_nodes[-1]
 assert assistant["content"] == "42", assistant
 tool_calls = assistant.get("toolCalls")
-assert isinstance(tool_calls, list) and len(tool_calls) == 3, tool_calls
-assert [tool_call["name"] for tool_call in tool_calls] == [
-    "search_tool_catalog",
-    "load_tool_definitions",
-    "calculator__calculate",
-], tool_calls
+assert isinstance(tool_calls, list) and len(tool_calls) == 1, tool_calls
+assert tool_calls[0]["serverId"] == "builtin", tool_calls
+assert tool_calls[0]["toolName"] == "calculate", tool_calls
+assert not {"packId", "executor", "canonicalId"}.intersection(tool_calls[0]), tool_calls
 assert all(tool_call["status"] == "completed" for tool_call in tool_calls), tool_calls
 assert tool_calls[-1]["output"]["value"] == 42, tool_calls[-1]
 assert tool_calls[-1]["output"]["output"] == "42", tool_calls[-1]
+assert tool_calls[-1]["mcpResult"]["resultType"] == "complete", tool_calls[-1]
+assert tool_calls[-1]["mcpResult"]["structuredContent"]["value"] == 42, tool_calls[-1]
 PY
 
 echo "[smoke] Checking revision and research workflows"

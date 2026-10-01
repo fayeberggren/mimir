@@ -130,7 +130,12 @@ pub(super) fn build_summary(chat: &Value, existing: Option<&Value>) -> Value {
     ));
     let mut summary = json!({"id":text(chat,"id"),"title":chat.get("title").and_then(Value::as_str).unwrap_or("New Chat"),
         "createdAt":created,"updatedAt":updated});
-    for field in ["model", "toolScope", "researchEnabled"] {
+    for field in [
+        "model",
+        "toolScope",
+        "toolScopeMigrationWarnings",
+        "researchEnabled",
+    ] {
         if let Some(value) = chat
             .get(field)
             .or_else(|| existing.and_then(|summary| summary.get(field)))

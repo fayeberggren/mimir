@@ -20,7 +20,7 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use mimir::{
     Paths,
-    mcp::{McpRegistry, PROTOCOL_VERSION},
+    mcp::{McpHub, PROTOCOL_VERSION},
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -34,7 +34,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 const ORIGINAL_TOOL: &str = "look up/æ";
-const QUALIFIED_TOOL: &str = "Research_Server__look_up__";
+const EXTERNAL_SERVER: &str = "Research Server";
 const VERSION_META: &str = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_META: &str = "io.modelcontextprotocol/clientCapabilities";
 
@@ -49,17 +49,63 @@ fn paths(root: &Path) -> Paths {
         models_dir: data.join("models"),
         settings_path: data.join("settings.json"),
         mcp_config_path: data.join("mcp.json"),
-        tooling_config_path: data.join("tooling.json"),
-        system_toolpacks_dir: root.join("toolpacks"),
-        user_toolpacks_dir: data.join("toolpacks"),
     }
 }
 
-fn registry(root: &Path, servers: Value, shutdown: CancellationToken) -> Arc<McpRegistry> {
+fn hub(root: &Path, servers: Value, shutdown: CancellationToken) -> Arc<McpHub> {
     let paths = paths(root);
     fs::create_dir_all(&paths.data_dir).unwrap();
     mimir::storage::write_json(&paths.mcp_config_path, &json!({"mcpServers":servers})).unwrap();
-    Arc::new(McpRegistry::new(&paths, shutdown).unwrap())
+    let config = Arc::new(mimir::config::Config::new(paths.settings_path.clone()).unwrap());
+    Arc::new(McpHub::new(&paths, config, shutdown).unwrap())
+}
+
+async fn external_tools(hub: &McpHub) -> Vec<Value> {
+    hub.available_tools()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|available| available.server == EXTERNAL_SERVER)
+        .map(|available| serde_json::to_value(available.tool).unwrap())
+        .collect()
+}
+
+async fn assert_http_ready(hub: &McpHub, fixture: &HttpFixture) {
+    let inventory = hub.server_info().await;
+    let tools = external_tools(hub).await;
+    let requests = fixture
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|request| json!({"headers":format!("{:?}",request.headers),"body":request.body}))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        tools.len(),
+        2,
+        "External HTTP inventory: {inventory}; requests: {}",
+        json!(requests)
+    );
+    assert!(tools.iter().any(|tool| tool["name"] == ORIGINAL_TOOL));
+    assert!(tools.iter().any(|tool| tool["name"] == "ping"));
+}
+
+async fn call(hub: &McpHub, arguments: Value) -> anyhow::Result<Value> {
+    let params = rmcp::model::CallToolRequestParams::new(ORIGINAL_TOOL)
+        .with_arguments(arguments.as_object().unwrap().clone());
+    match hub
+        .call_once(EXTERNAL_SERVER, params, &CancellationToken::new())
+        .await?
+    {
+        rmcp::model::CallToolResponse::Complete(result) => {
+            anyhow::ensure!(
+                result.is_error != Some(true),
+                "Fixture tool returned an MCP error"
+            );
+            Ok(serde_json::to_value(result.content)?)
+        }
+        result => anyhow::bail!("Unexpected MCP fixture response: {result:?}"),
+    }
 }
 
 fn schema() -> Value {
@@ -79,6 +125,11 @@ fn tool(name: &str, input_schema: Value) -> Value {
 
 fn complete(request: &Value, mut result: Value) -> Value {
     result["resultType"] = json!("complete");
+    result["_meta"] = json!({"io.modelcontextprotocol/serverInfo":{"name":"Local MCP fixture","version":"1.0.0"}});
+    if request["method"] == "tools/list" || request["method"] == "server/discover" {
+        result["ttlMs"] = json!(0);
+        result["cacheScope"] = json!("private");
+    }
     json!({"jsonrpc":"2.0","id":request["id"],"result":result})
 }
 
@@ -102,6 +153,7 @@ struct HttpFixture {
     mode: HttpMode,
     requests: Mutex<Vec<RecordedRequest>>,
     called: Notify,
+    override_tools: Mutex<Option<Vec<Value>>>,
     shutdown: CancellationToken,
 }
 
@@ -115,8 +167,14 @@ async fn external_mcp(
         body: request.clone(),
     });
     let method = request["method"].as_str().unwrap();
+    let override_tools = state.override_tools.lock().unwrap().clone();
     let result = match method {
-        "server/discover" => json!({"supportedVersions":[PROTOCOL_VERSION]}),
+        "server/discover" => {
+            json!({"supportedVersions":[PROTOCOL_VERSION],"capabilities":{"tools":{}}})
+        }
+        "tools/list" if override_tools.is_some() => {
+            json!({"tools":override_tools.clone().unwrap()})
+        }
         "tools/list" if matches!(state.mode, HttpMode::RepeatedCursor) => {
             json!({"tools":[],"nextCursor":"again"})
         }
@@ -145,7 +203,7 @@ async fn external_mcp(
     if matches!(state.mode, HttpMode::Sse) && method == "tools/call" {
         let pretty = serde_json::to_string_pretty(&response).unwrap();
         let mut event = String::from(
-            "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\r\n\r\n",
+            "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"progressToken\":\"fixture\",\"progress\":1}}\r\n\r\n",
         );
         for line in pretty.lines() {
             event.push_str("data: ");
@@ -196,6 +254,7 @@ impl LocalServer {
             mode,
             requests: Mutex::new(Vec::new()),
             called: Notify::new(),
+            override_tools: Mutex::new(None),
             shutdown: shutdown.clone(),
         });
         let router = Router::new()
@@ -243,25 +302,23 @@ fn decode(value: &str) -> String {
 async fn http_pagination_recovers_original_names_and_sends_protocol_header_bindings() {
     let directory = tempfile::tempdir().unwrap();
     let (mut server, fixture) = LocalServer::fixture(HttpMode::Json).await;
-    let registry = registry(
+    let registry = hub(
         directory.path(),
         http_servers(&server),
         CancellationToken::new(),
     );
     registry.initialize().await.unwrap();
-    let listed = registry.list_tools().await;
-    assert_eq!(listed.as_array().unwrap().len(), 2);
-    assert_eq!(listed[0]["function"]["name"], QUALIFIED_TOOL);
-    let bridged = registry.list_bridged_tools().await;
-    assert_eq!(bridged[0]["toolName"], ORIGINAL_TOOL);
+    assert_http_ready(&registry, &fixture).await;
+    let listed = external_tools(&registry).await;
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[0]["name"], ORIGINAL_TOOL);
     let region = "  Føroyar\n";
-    let result = registry
-        .call_tool(
-            QUALIFIED_TOOL,
-            json!({"filter":{"region":region,"count":7,"archived":true},"optional":"provided"}),
-        )
-        .await
-        .unwrap();
+    let result = call(
+        &registry,
+        json!({"filter":{"region":region,"count":7,"archived":true},"optional":"provided"}),
+    )
+    .await
+    .unwrap();
     assert_eq!(result, json!([{"type":"text","text":ORIGINAL_TOOL}]));
     let recorded = fixture.requests.lock().unwrap().clone();
     assert_eq!(
@@ -310,24 +367,88 @@ async fn http_pagination_recovers_original_names_and_sends_protocol_header_bindi
 }
 
 #[tokio::test]
+async fn explicit_reload_refreshes_tools_without_a_configuration_change() {
+    let directory = tempfile::tempdir().unwrap();
+    let (mut server, fixture) = LocalServer::fixture(HttpMode::Json).await;
+    let hub = hub(
+        directory.path(),
+        http_servers(&server),
+        CancellationToken::new(),
+    );
+    hub.initialize().await.unwrap();
+    assert_http_ready(&hub, &fixture).await;
+    assert_eq!(external_tools(&hub).await.len(), 2);
+    let frozen = hub
+        .available_tools()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|tool| tool.server == EXTERNAL_SERVER && tool.tool.name == ORIGINAL_TOOL)
+        .unwrap()
+        .tool;
+    let client = hub.client(EXTERNAL_SERVER).await.unwrap();
+    let before = fixture.requests.lock().unwrap().len();
+    *fixture.override_tools.lock().unwrap() = Some(vec![tool(
+        ORIGINAL_TOOL,
+        json!({"type":"object","properties":{"revision":{"type":"string"}},"required":["revision"]}),
+    )]);
+    hub.initialize().await.unwrap();
+    let request = rmcp::model::CallToolRequestParams::new(ORIGINAL_TOOL).with_arguments(
+        json!({"revision":"new schema"})
+            .as_object()
+            .unwrap()
+            .clone(),
+    );
+    assert!(
+        client
+            .call_selected(&frozen, request, &CancellationToken::new())
+            .await
+            .is_err()
+    );
+    *fixture.override_tools.lock().unwrap() = Some(vec![tool(
+        "replacement",
+        json!({"type":"object","properties":{}}),
+    )]);
+    hub.initialize().await.unwrap();
+    let tools = external_tools(&hub).await;
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0]["name"], "replacement");
+    assert!(call(&hub, json!({})).await.is_err());
+    {
+        let recorded = fixture.requests.lock().unwrap();
+        assert!(
+            recorded[before..]
+                .iter()
+                .any(|request| request.body["method"] == "tools/list")
+        );
+        assert!(
+            !recorded[before..]
+                .iter()
+                .any(|request| request.body["method"] == "tools/call")
+        );
+    }
+    hub.shutdown().await;
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn optional_header_bindings_are_omitted_and_unsafe_integers_never_reach_server() {
     let directory = tempfile::tempdir().unwrap();
     let (mut server, fixture) = LocalServer::fixture(HttpMode::Json).await;
-    let registry = registry(
+    let registry = hub(
         directory.path(),
         http_servers(&server),
         CancellationToken::new(),
     );
     registry.initialize().await.unwrap();
-    registry.call_tool(QUALIFIED_TOOL, json!({})).await.unwrap();
-    registry
-        .call_tool(QUALIFIED_TOOL, json!({"filter":null,"optional":null}))
+    assert_http_ready(&registry, &fixture).await;
+    call(&registry, json!({})).await.unwrap();
+    call(&registry, json!({"filter":null,"optional":null}))
         .await
         .unwrap();
     for count in [9_007_199_254_740_992_i64, -9_007_199_254_740_992_i64] {
         assert!(
-            registry
-                .call_tool(QUALIFIED_TOOL, json!({"filter":{"count":count}}))
+            call(&registry, json!({"filter":{"count":count}}))
                 .await
                 .is_err()
         );
@@ -350,15 +471,16 @@ async fn optional_header_bindings_are_omitted_and_unsafe_integers_never_reach_se
 #[tokio::test]
 async fn streamed_http_responses_survive_fragmented_multiline_events_and_notifications() {
     let directory = tempfile::tempdir().unwrap();
-    let (mut server, _) = LocalServer::fixture(HttpMode::Sse).await;
-    let registry = registry(
+    let (mut server, fixture) = LocalServer::fixture(HttpMode::Sse).await;
+    let registry = hub(
         directory.path(),
         http_servers(&server),
         CancellationToken::new(),
     );
     registry.initialize().await.unwrap();
+    assert_http_ready(&registry, &fixture).await;
     assert_eq!(
-        registry.call_tool(QUALIFIED_TOOL, json!({})).await.unwrap()[0]["text"],
+        call(&registry, json!({})).await.unwrap()[0]["text"],
         ORIGINAL_TOOL
     );
     registry.shutdown().await;
@@ -370,13 +492,13 @@ async fn repeated_cursors_and_oversized_tool_lists_are_rejected_during_discovery
     for mode in [HttpMode::RepeatedCursor, HttpMode::TooManyTools] {
         let directory = tempfile::tempdir().unwrap();
         let (mut server, fixture) = LocalServer::fixture(mode).await;
-        let registry = registry(
+        let registry = hub(
             directory.path(),
             http_servers(&server),
             CancellationToken::new(),
         );
         registry.initialize().await.unwrap();
-        assert!(registry.list_tools().await.as_array().unwrap().is_empty());
+        assert!(external_tools(&registry).await.is_empty());
         if matches!(mode, HttpMode::RepeatedCursor) {
             assert_eq!(
                 fixture
@@ -400,11 +522,11 @@ async fn oversized_json_responses_are_bounded_and_http_calls_cancel_promptly() {
         let directory = tempfile::tempdir().unwrap();
         let (mut server, fixture) = LocalServer::fixture(mode).await;
         let closing = CancellationToken::new();
-        let registry = registry(directory.path(), http_servers(&server), closing.clone());
+        let registry = hub(directory.path(), http_servers(&server), closing.clone());
         registry.initialize().await.unwrap();
+        assert_http_ready(&registry, &fixture).await;
         let calling = registry.clone();
-        let request =
-            tokio::spawn(async move { calling.call_tool(QUALIFIED_TOOL, json!({})).await });
+        let request = tokio::spawn(async move { call(&calling, json!({})).await });
         timeout(Duration::from_secs(5), fixture.called.notified())
             .await
             .unwrap();
@@ -468,7 +590,7 @@ async fn stdio_server_fixture() {
         }
         let result = match request["method"].as_str().unwrap() {
             "server/discover" => {
-                json!({"supportedVersions":[if mode=="unsupported" {"unsupported"} else {PROTOCOL_VERSION}]})
+                json!({"supportedVersions":[if mode=="unsupported" {"2025-03-26"} else {PROTOCOL_VERSION}],"capabilities":{"tools":{}}})
             }
             "tools/list" => {
                 json!({"tools":[tool(ORIGINAL_TOOL,json!({"type":"object","properties":{}}))]})
@@ -479,7 +601,7 @@ async fn stdio_server_fixture() {
             method => panic!("Unexpected stdio method {method}"),
         };
         output
-            .write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n")
+            .write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"progressToken\":\"fixture\",\"progress\":1}}\n")
             .await
             .unwrap();
         output
@@ -571,15 +693,12 @@ fn running(pid: i32) -> bool {
 async fn stdio_recovers_original_names_and_shutdown_is_idempotent() {
     let directory = tempfile::tempdir().unwrap();
     let (servers, pids) = stdio_servers(directory.path(), "happy");
-    let registry = registry(directory.path(), servers, CancellationToken::new());
+    let registry = hub(directory.path(), servers, CancellationToken::new());
     registry.initialize().await.unwrap();
     let process = ProcessGroup::wait_for_file(&pids).await;
+    assert_eq!(external_tools(&registry).await[0]["name"], ORIGINAL_TOOL);
     assert_eq!(
-        registry.list_tools().await[0]["function"]["name"],
-        QUALIFIED_TOOL
-    );
-    assert_eq!(
-        registry.call_tool(QUALIFIED_TOOL, json!({})).await.unwrap()[0]["text"],
+        call(&registry, json!({})).await.unwrap()[0]["text"],
         ORIGINAL_TOOL
     );
     registry.shutdown().await;
@@ -591,10 +710,10 @@ async fn stdio_recovers_original_names_and_shutdown_is_idempotent() {
 async fn failed_stdio_initialization_kills_descendants_that_ignore_sigterm() {
     let directory = tempfile::tempdir().unwrap();
     let (servers, pids) = stdio_servers(directory.path(), "unsupported");
-    let registry = registry(directory.path(), servers, CancellationToken::new());
+    let registry = hub(directory.path(), servers, CancellationToken::new());
     registry.initialize().await.unwrap();
     let process = ProcessGroup::wait_for_file(&pids).await;
-    assert!(registry.list_tools().await.as_array().unwrap().is_empty());
+    assert!(external_tools(&registry).await.is_empty());
     process.assert_stopped().await;
     registry.shutdown().await;
 }
@@ -605,7 +724,7 @@ async fn cancellation_and_caller_timeout_during_stdio_initialization_kill_proces
         let directory = tempfile::tempdir().unwrap();
         let (servers, pids) = stdio_servers(directory.path(), "hang");
         let closing = CancellationToken::new();
-        let registry = registry(directory.path(), servers, closing.clone());
+        let registry = hub(directory.path(), servers, closing.clone());
         let mut initializing = Box::pin(registry.initialize());
         let process = tokio::select! {
             process = ProcessGroup::wait_for_file(&pids) => process,
@@ -656,7 +775,8 @@ async fn inbound_mcp_rejects_missing_or_mismatched_protocol_routing_headers() {
     ] {
         let mut post = client
             .post(format!("{}/mcp", server.url))
-            .bearer_auth(&token);
+            .bearer_auth(&token)
+            .header("Accept", "application/json, text/event-stream");
         if let Some(value) = version {
             post = post.header("MCP-Protocol-Version", value);
         }
@@ -672,6 +792,7 @@ async fn inbound_mcp_rejects_missing_or_mismatched_protocol_routing_headers() {
     let response = client
         .post(format!("{}/mcp", server.url))
         .bearer_auth(&token)
+        .header("Accept", "application/json, text/event-stream")
         .header("MCP-Protocol-Version", PROTOCOL_VERSION)
         .header("Mcp-Method", "tools/list")
         .json(&request)
@@ -681,7 +802,13 @@ async fn inbound_mcp_rejects_missing_or_mismatched_protocol_routing_headers() {
     assert_eq!(response.status(), StatusCode::OK);
     let result: Value = response.json().await.unwrap();
     assert_eq!(result["result"]["resultType"], "complete");
-    assert_eq!(result["result"]["tools"].as_array().unwrap().len(), 2);
+    assert!(
+        result["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "calculate")
+    );
     request["method"] = json!("tools/call");
     request["params"]["name"] = json!("get_config");
     request["params"]["arguments"] = json!({});
@@ -689,6 +816,7 @@ async fn inbound_mcp_rejects_missing_or_mismatched_protocol_routing_headers() {
         let mut post = client
             .post(format!("{}/mcp", server.url))
             .bearer_auth(&token)
+            .header("Accept", "application/json, text/event-stream")
             .header("MCP-Protocol-Version", PROTOCOL_VERSION)
             .header("Mcp-Method", "tools/call");
         if let Some(name) = name {

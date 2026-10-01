@@ -45,12 +45,7 @@ fn revision_event(task: &Task, event: RevisionEvent<'_>) {
     if !issues.is_empty() {
         output["issues"] = json!(issues);
     }
-    task.emit(json!({"type": "tool_event", "event": "completed", "tool_call": {
-        "id": format!("{}_revision_{id}", task.id), "name": format!("draft_editor__{operation}"),
-        "canonicalId": format!("draft_editor/{operation}"), "title": "Draft Editor", "packId": "draft_editor",
-        "executor": "native", "riskTier": "read", "approvalMode": "auto", "status": "completed",
-        "input": {}, "output": output, "modelOutput": summary,
-    }}));
+    task.emit(json!({"type": "revision_event", "output": output}));
 }
 
 async fn generate_phase(

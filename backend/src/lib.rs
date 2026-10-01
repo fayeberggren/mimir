@@ -11,5 +11,4 @@ pub mod inference;
 pub mod mcp;
 pub mod models;
 pub mod storage;
-pub mod tools;
-pub use app::{AppState, Paths, initialize, router, run, shutdown};
+pub use app::{AppState, Paths, initialize, router, run, run_mcp_server, shutdown};

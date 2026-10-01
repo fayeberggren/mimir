@@ -1,8 +1,8 @@
 use super::{routes::router, security::origin_from_url};
 use crate::{
     AppState, Paths, auth::AuthStore, backend_builder::BackendBuilder, chats::ChatStore,
-    config::Config, generation::TaskManager, inference::Inference, mcp::McpRegistry,
-    models::ModelManager, tools::ToolSystem,
+    config::Config, generation::TaskManager, inference::Inference, mcp::McpHub,
+    models::ModelManager,
 };
 use anyhow::{Context, Result};
 use std::{
@@ -41,18 +41,12 @@ pub async fn initialize(paths: Paths, shutdown: CancellationToken) -> Result<Arc
         auth.clone(),
         paths.data_dir.join("chats.json"),
     )?);
-    let mcp = Arc::new(McpRegistry::new(&paths, shutdown.child_token())?);
+    let mcp = Arc::new(McpHub::new(&paths, config.clone(), shutdown.child_token())?);
     let inference = Arc::new(Inference::new(
         &paths,
         config.clone(),
         shutdown.child_token(),
     ));
-    let tools = Arc::new(ToolSystem::new(
-        &paths,
-        config.clone(),
-        mcp.clone(),
-        shutdown.child_token(),
-    )?);
     let tasks = Arc::new(TaskManager::new(shutdown.child_token()));
     let models = Arc::new(ModelManager::new(&paths, shutdown.child_token())?);
     let state = Arc::new(AppState {
@@ -61,7 +55,6 @@ pub async fn initialize(paths: Paths, shutdown: CancellationToken) -> Result<Arc
         auth,
         chats,
         inference,
-        tools,
         tasks,
         mcp,
         models,
@@ -70,11 +63,7 @@ pub async fn initialize(paths: Paths, shutdown: CancellationToken) -> Result<Arc
         restart: AtomicBool::new(false),
         frontend_origins,
     });
-    let ready = async {
-        state.mcp.initialize().await?;
-        state.tools.initialize().await
-    }
-    .await;
+    let ready = state.mcp.initialize().await;
     if let Err(error) = ready {
         self::shutdown(&state).await;
         return Err(error);
@@ -85,7 +74,6 @@ pub async fn initialize(paths: Paths, shutdown: CancellationToken) -> Result<Arc
 pub async fn shutdown(state: &AppState) {
     state.shutdown.cancel();
     state.tasks.shutdown().await;
-    state.tools.shutdown().await;
     state.models.shutdown().await;
     state.builder.shutdown().await;
     state.mcp.shutdown().await;
@@ -197,4 +185,34 @@ pub async fn run() -> Result<()> {
         command.spawn().context("Could not restart Mimir")?;
     }
     Ok(())
+}
+
+/// Serve the bundled tools as a standalone MCP process.
+pub async fn run_mcp_server() -> Result<()> {
+    let paths = Paths::new()?;
+    paths.initialize()?;
+    super::logging::initialize(&paths)?;
+    let config = Arc::new(Config::new(paths.settings_path.clone())?);
+    let cancel = CancellationToken::new();
+    let signal = signal_listener()?;
+    let signal_cancel = cancel.clone();
+    let signal_worker = tokio::spawn(async move {
+        signal.await;
+        signal_cancel.cancel();
+    });
+    let builtin = Arc::new(crate::mcp::builtin::BuiltinTools::new(
+        &paths,
+        config,
+        cancel.clone(),
+    )?);
+    let result = async {
+        builtin.initialize().await?;
+        crate::mcp::serve_stdio(builtin.clone(), cancel.clone()).await
+    }
+    .await;
+    cancel.cancel();
+    builtin.shutdown().await;
+    signal_worker.abort();
+    let _ = signal_worker.await;
+    result
 }

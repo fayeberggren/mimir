@@ -546,7 +546,7 @@ function initSettingsPage(root) {
 	root.dataset.appBackendBusy = 'false';
 
 	const aiSection = mountAiSection(root);
-	const toolsSection = mountToolsSection(root);
+	const toolsSection = mountToolsSection(root, controller.signal);
 	const backendSection = mountBackendSection(root);
 	root.querySelector('#llamacpp-backend-selector')?.addEventListener('change', (event) => {
 		if (event.target.name === 'llamacpp-backend') backendSection.select(event.target.value);

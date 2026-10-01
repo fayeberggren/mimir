@@ -345,13 +345,7 @@ export function createStreamingMessageController({
 	};
 
 	const isDraftEditorToolCall = (toolCall) => {
-		if (!toolCall || typeof toolCall !== 'object') return false;
-		const packId = String(toolCall.packId || '');
-		const canonicalId = String(toolCall.canonicalId || '');
-		const name = String(toolCall.name || '');
-		return packId === 'draft_editor' ||
-			canonicalId.startsWith('draft_editor/') ||
-			name.startsWith('draft_editor__');
+		return toolCall?.serverId === 'builtin' && ['create_draft', 'annotate_issue', 'replace_text', 'insert_after', 'delete_text', 'commit_final'].includes(toolCall.toolName);
 	};
 
 	const stopRevisionTimer = () => {
@@ -391,8 +385,7 @@ export function createStreamingMessageController({
 		trace.issues.push({ ...issue });
 	};
 
-	const applyDraftEditorOutput = (toolCall) => {
-		const output = toolCall?.output;
+	const applyRevisionOutput = (output) => {
 		if (!output || typeof output !== 'object' || Array.isArray(output)) return false;
 		const operation = String(output.operation || '');
 		if (!operation || operation === 'draft_error') return false;
@@ -870,10 +863,13 @@ export function createStreamingMessageController({
 		if (chunk.type === 'revision_model_output') {
 			return applyRevisionModelOutput(chunk);
 		}
+		if (chunk.type === 'revision_event') {
+			return applyRevisionOutput(chunk.output);
+		}
 
 		if ((chunk.type === 'tool_execution' || chunk.type === 'tool_event') && chunk.tool_call) {
 			if (isDraftEditorToolCall(chunk.tool_call)) {
-				return applyDraftEditorOutput(chunk.tool_call);
+				return applyRevisionOutput(chunk.tool_call.output ?? chunk.tool_call.mcpResult?.structuredContent);
 			}
 			if (revisionTrace?.mode === 'live_revision') {
 				return true;

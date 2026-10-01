@@ -19,9 +19,6 @@ fn paths(root: &Path) -> Paths {
         models_dir: data.join("models"),
         settings_path: data.join("settings.json"),
         mcp_config_path: data.join("mcp.json"),
-        tooling_config_path: data.join("tooling.json"),
-        system_toolpacks_dir: root.join("toolpacks"),
-        user_toolpacks_dir: data.join("toolpacks"),
     }
 }
 async fn request(

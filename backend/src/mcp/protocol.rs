@@ -1,188 +1,181 @@
 use anyhow::{Context, Result, bail};
-use base64::{Engine, engine::general_purpose::STANDARD};
-use serde_json::{Value, json};
+use rmcp::model::{CallToolResponse, ProtocolVersion};
+use serde_json::Value;
 use std::collections::HashSet;
 
 pub const PROTOCOL_VERSION: &str = "2026-07-28";
-pub(super) const VERSION_META: &str = "io.modelcontextprotocol/protocolVersion";
-pub(super) const CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
+pub const CONTEXT_META_KEY: &str = "org.codeberg.faevon.mimir/context";
 
-pub(super) fn client_meta() -> Value {
-    json!({VERSION_META:PROTOCOL_VERSION,"io.modelcontextprotocol/clientInfo":{"name":"Mimir","version":env!("CARGO_PKG_VERSION")},CLIENT_CAPABILITIES:{}})
-}
-pub(super) fn safe_name(name: &str) -> String {
-    name.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .take(32)
-        .collect()
-}
-
-pub(super) fn qualified_name(server: &str, tool: &str) -> String {
-    let mut name = format!("{}__{}", safe_name(server), safe_name(tool));
-    name.truncate(64);
-    name
-}
-pub(super) fn encode_header(value: &str) -> String {
-    if value.bytes().all(|c| (0x20..=0x7e).contains(&c))
-        && value.trim() == value
-        && !value.starts_with("=?base64?")
-    {
-        value.into()
-    } else {
-        format!("=?base64?{}?=", STANDARD.encode(value))
-    }
-}
-pub(super) fn decode_header(value: &str) -> Result<String> {
-    if let Some(value) = value
-        .strip_prefix("=?base64?")
-        .and_then(|v| v.strip_suffix("?="))
-    {
-        Ok(String::from_utf8(STANDARD.decode(value)?)?)
-    } else {
-        Ok(value.into())
+pub fn response_value(response: CallToolResponse) -> Result<Value> {
+    match response {
+        CallToolResponse::Complete(result) => Ok(serde_json::to_value(result)?),
+        CallToolResponse::InputRequired(result) => Ok(serde_json::to_value(result)?),
+        _ => bail!("MCP task responses are not supported by this client"),
     }
 }
 
-#[derive(Debug)]
-pub(super) struct HeaderBinding {
-    name: String,
-    kind: String,
-    path: Vec<String>,
+pub(super) fn latest_only() -> Vec<ProtocolVersion> {
+    vec![ProtocolVersion::V_2026_07_28]
 }
-pub(super) fn header_bindings(schema: &Value) -> Result<Vec<HeaderBinding>> {
-    fn visit(
-        node: &Value,
-        path: &mut Vec<String>,
-        allowed: bool,
-        chain: bool,
-        names: &mut HashSet<String>,
-        out: &mut Vec<HeaderBinding>,
-    ) -> Result<()> {
-        if let Some(object) = node.as_object() {
-            if let Some(header) = object.get("x-mcp-header") {
-                let name = header.as_str().context("x-mcp-header must be a string")?;
-                if !allowed || name.is_empty() {
-                    bail!("x-mcp-header must annotate a property reachable through properties");
-                }
-                let parsed = axum::http::HeaderName::from_bytes(name.as_bytes())?;
-                let kind = node["type"].as_str().unwrap_or_default();
-                if !["string", "integer", "boolean"].contains(&kind) {
-                    bail!("x-mcp-header requires a string, integer, or boolean property");
-                }
-                if !names.insert(parsed.to_string()) {
-                    bail!("x-mcp-header names must be unique");
-                }
-                out.push(HeaderBinding {
-                    name: name.into(),
-                    kind: kind.into(),
-                    path: path.clone(),
-                });
+
+pub(super) fn validate_config(root: &Value) -> Result<()> {
+    let root = root
+        .as_object()
+        .context("MCP configuration must be an object")?;
+    if root.keys().any(|key| key != "mcpServers") {
+        bail!("MCP configuration contains unsupported top-level fields");
+    }
+    let servers = root
+        .get("mcpServers")
+        .and_then(Value::as_object)
+        .context("mcpServers must be an object")?;
+    let mut names = HashSet::new();
+    for (name, config) in servers {
+        if name.is_empty() || name == "builtin" || !names.insert(name) {
+            bail!("MCP server id is empty, duplicated, or reserved: {name}");
+        }
+        let object = config
+            .as_object()
+            .context("MCP server configuration must be an object")?;
+        if let Some(key) = object.keys().find(|key| {
+            ![
+                "command", "args", "env", "cwd", "url", "headers", "disabled", "type",
+            ]
+            .contains(&key.as_str())
+        }) {
+            bail!("Unsupported MCP server configuration field: {key}");
+        }
+        if object
+            .get("disabled")
+            .is_some_and(|value| !value.is_boolean())
+        {
+            bail!("MCP disabled must be a boolean");
+        }
+        let command = optional_string(config, "command")?;
+        let url = optional_string(config, "url")?;
+        if command.is_some() == url.is_some() {
+            bail!("MCP server {name} needs exactly one command or URL");
+        }
+        let kind = optional_string(config, "type")?;
+        if let Some(command) = command {
+            if command.is_empty() || command.contains('\0') {
+                bail!("MCP command cannot be empty or contain NUL");
             }
-            for (key, value) in object {
-                if key == "properties" {
-                    if let Some(properties) = value.as_object() {
-                        for (key, value) in properties {
-                            path.push(key.clone());
-                            visit(value, path, chain, chain, names, out)?;
-                            path.pop();
-                        }
+            if kind.is_some_and(|kind| kind != "stdio") {
+                bail!("MCP command transport must be stdio");
+            }
+            if object.contains_key("headers") {
+                bail!("MCP stdio transport does not accept HTTP headers");
+            }
+            if let Some(args) = object.get("args") {
+                let args = args
+                    .as_array()
+                    .context("MCP command args must be an array")?;
+                for arg in args {
+                    if arg.as_str().is_none_or(|arg| arg.contains('\0')) {
+                        bail!("MCP command args must be strings without NUL");
                     }
-                } else if key != "x-mcp-header" {
-                    visit(value, path, false, false, names, out)?;
                 }
             }
-        } else if let Some(array) = node.as_array() {
-            for value in array {
-                visit(value, path, false, false, names, out)?;
+            if let Some(env) = object.get("env") {
+                for (key, value) in env.as_object().context("MCP env must be an object")? {
+                    if key.is_empty()
+                        || key.contains(['=', '\0'])
+                        || value.as_str().is_none_or(|value| value.contains('\0'))
+                    {
+                        bail!("MCP environment entries must have valid string names and values");
+                    }
+                }
+            }
+            if let Some(cwd) = optional_string(config, "cwd")?
+                && (cwd.is_empty() || cwd.contains('\0'))
+            {
+                bail!("MCP working directory cannot be empty or contain NUL");
+            }
+        } else {
+            if object
+                .keys()
+                .any(|key| ["args", "env", "cwd"].contains(&key.as_str()))
+            {
+                bail!("MCP HTTP transport does not accept process configuration");
+            }
+            if kind.is_some_and(|kind| !["http", "streamable-http"].contains(&kind)) {
+                bail!("MCP URL transport must be Streamable HTTP");
+            }
+            let parsed = reqwest::Url::parse(url.unwrap())?;
+            if !matches!(parsed.scheme(), "http" | "https")
+                || parsed.host_str().is_none()
+                || !parsed.username().is_empty()
+                || parsed.password().is_some()
+                || parsed.fragment().is_some()
+            {
+                bail!("MCP URL must use HTTP or HTTPS without credentials or fragments");
+            }
+            if let Some(headers) = object.get("headers") {
+                let mut seen = HashSet::new();
+                for (name, value) in headers
+                    .as_object()
+                    .context("MCP headers must be an object")?
+                {
+                    let parsed = reqwest::header::HeaderName::from_bytes(name.as_bytes())?;
+                    if !seen.insert(parsed.clone())
+                        || matches!(
+                            parsed.as_str(),
+                            "accept" | "mcp-session-id" | "last-event-id"
+                        )
+                        || parsed == "mcp-protocol-version"
+                        || parsed == "mcp-method"
+                        || parsed == "mcp-name"
+                        || parsed.as_str().starts_with("mcp-param-")
+                    {
+                        bail!("MCP transport headers cannot be configured or duplicated");
+                    }
+                    reqwest::header::HeaderValue::from_str(
+                        value
+                            .as_str()
+                            .context("MCP header values must be strings")?,
+                    )?;
+                }
             }
         }
-        Ok(())
     }
-    let mut out = Vec::new();
-    visit(
-        schema,
-        &mut Vec::new(),
-        false,
-        true,
-        &mut HashSet::new(),
-        &mut out,
-    )?;
-    Ok(out)
+    Ok(())
 }
-pub(super) fn custom_headers(schema: &Value, args: &Value) -> Result<Vec<(String, String)>> {
-    let mut headers = Vec::new();
-    for binding in header_bindings(schema)? {
-        let Some(value) = binding
-            .path
-            .iter()
-            .try_fold(args, |value, key| value.get(key))
-        else {
-            continue;
-        };
-        if value.is_null() {
-            continue;
-        }
-        let text = match binding.kind.as_str() {
-            "string" => value
+
+fn optional_string<'a>(value: &'a Value, field: &str) -> Result<Option<&'a str>> {
+    value
+        .get(field)
+        .map(|value| {
+            value
                 .as_str()
-                .context("Header-bound value must be a string")?
-                .to_owned(),
-            "integer" => {
-                let integer = value
-                    .as_i64()
-                    .context("Header-bound value must be an integer")?;
-                if !(-9_007_199_254_740_991..=9_007_199_254_740_991).contains(&integer) {
-                    bail!("x-mcp-header integer is outside the safe integer range");
-                }
-                integer.to_string()
-            }
-            "boolean" => value
-                .as_bool()
-                .context("Header-bound value must be a boolean")?
-                .to_string(),
-            _ => unreachable!(),
-        };
-        // The annotation names a parameter header, never a raw transport header.
-        headers.push((format!("Mcp-Param-{}", binding.name), encode_header(&text)));
-    }
-    Ok(headers)
+                .with_context(|| format!("MCP {field} must be a string"))
+        })
+        .transpose()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
     #[test]
-    fn headers_preserve_unicode_and_reject_duplicate_bindings() {
-        for text in [
-            "plain",
-            " hello ",
-            "mímir",
-            "line\nvalue",
-            "=?base64?YWJj?=",
+    fn configuration_rejects_reserved_servers_and_ambiguous_transports() {
+        for value in [
+            json!({"mcpServers":{"builtin":{"command":"program"}}}),
+            json!({"mcpServers":{"a":{"command":"program","url":"https://example.test/mcp"}}}),
+            json!({"mcpServers":{"a":{"command":"program","args":[3]}}}),
+            json!({"mcpServers":{"a":{"url":"file:///tmp/server"}}}),
+            json!({"mcpServers":{"a":{"url":"http://localhost/mcp","headers":{"Mcp-Method":"tools/call"}}}}),
+            json!({"mcpServers":{"a":{"url":"http://localhost/mcp","headers":{"Accept":"application/json"}}}}),
+            json!({"mcpServers":{"a":{"url":"http://localhost/mcp","headers":{"Mcp-Session-Id":"stale"}}}}),
+            json!({"mcpServers":{"a":{"url":"http://localhost/mcp","headers":{"Last-Event-Id":"stale"}}}}),
+            json!({"mcpServers":{"a":{"command":"program","disabled":"yes"}}}),
         ] {
-            assert_eq!(decode_header(&encode_header(text)).unwrap(), text);
+            assert!(validate_config(&value).is_err(), "{value}");
         }
-        assert!(header_bindings(&json!({"properties":{"a":{"type":"string","x-mcp-header":"X-Test"},"b":{"type":"integer","x-mcp-header":"x-test"}}})).is_err());
-        assert!(
-            header_bindings(
-                &json!({"properties":{"a":{"type":"string","x-mcp-header":"Authorization"}}})
-            )
-            .is_ok()
-        );
-        assert!(header_bindings(&json!({"properties":{"a":{"items":{"properties":{"b":{"type":"string","x-mcp-header":"X-Test"}}}}}})).is_err());
-    }
-    #[test]
-    fn binding_tracks_nested_property_path() {
-        let schema = json!({"properties":{"filter":{"properties":{"count":{"type":"integer","x-mcp-header":"X-Count"}}}}});
-        assert_eq!(
-            custom_headers(&schema, &json!({"filter":{"count":3}})).unwrap(),
-            vec![("Mcp-Param-X-Count".into(), "3".into())]
-        );
+        validate_config(&json!({"mcpServers":{
+            "local":{"command":"program","args":["arg"],"env":{"NAME":"value"},"cwd":"/tmp","type":"stdio"},
+            "remote":{"url":"https://example.test/mcp","headers":{"Authorization":"Bearer value"},"type":"streamable-http","disabled":true}
+        }})).unwrap();
     }
 }

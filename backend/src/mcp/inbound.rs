@@ -1,151 +1,107 @@
-use super::protocol::{CLIENT_CAPABILITIES, PROTOCOL_VERSION, VERSION_META, decode_header};
-use crate::AppState;
+use super::{
+    builtin::BuiltinTools,
+    protocol,
+    transport::{BoundedIo, MAX_MESSAGE_BYTES},
+};
+use crate::{
+    AppState,
+    http::{ApiError, ApiResult},
+};
+use anyhow::Result;
 use axum::{
     Json, Router,
     extract::State,
-    http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
     routing::{get, post},
 };
-use serde_json::{Value, json};
+use rmcp::{
+    RoleServer, ServiceExt,
+    model::{CallToolRequestParams, InputResponses, JsonObject},
+    transport::streamable_http_server::{
+        StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
+    },
+};
+use serde::Deserialize;
+use serde_json::Value;
 use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 
-fn rpc_error(id: Value, code: i64, message: impl Into<String>) -> Value {
-    json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message.into()}})
-}
-fn complete(id: Value, mut result: Value) -> Value {
-    result["resultType"] = json!("complete");
-    result["_meta"] = json!({"io.modelcontextprotocol/serverInfo":{"name":"Mimir MCP","version":env!("CARGO_PKG_VERSION")}});
-    json!({"jsonrpc":"2.0","id":id,"result":result})
-}
-pub fn routes() -> Router<Arc<AppState>> {
+pub fn routes(state: Arc<AppState>) -> Router<Arc<AppState>> {
+    let builtin = state.mcp.builtin.clone();
+    let host = state.config.get_string("host");
+    let service = StreamableHttpService::new(
+        move || Ok(builtin.clone()),
+        Arc::new(LocalSessionManager::default()),
+        StreamableHttpServerConfig::default()
+            .with_legacy_session_mode(false)
+            .with_json_response(true)
+            .with_stateless_protocol_metadata_required(true)
+            .with_allowed_hosts(["localhost".into(), "127.0.0.1".into(), "[::1]".into(), host])
+            .with_allowed_origins(state.frontend_origins.clone())
+            .with_max_request_body_bytes(MAX_MESSAGE_BYTES)
+            .with_cancellation_token(state.shutdown.child_token()),
+    );
     Router::new()
-        .route("/mcp", post(inbound).get(unsupported).delete(unsupported))
-        .route("/api/mcp/tools", get(tools))
+        .nest_service("/mcp", service)
+        .route("/api/mcp/servers", get(servers))
         .route("/api/mcp/reload", post(reload))
+        .route("/api/mcp/config", get(config).put(update_config))
+        .route("/api/mcp/call", post(call))
+        .merge(super::session::routes())
 }
-async fn tools(State(state): State<Arc<AppState>>) -> Json<Value> {
-    Json(json!({"tools":state.mcp.list_tools().await}))
+
+async fn servers(State(state): State<Arc<AppState>>) -> Json<Value> {
+    Json(state.mcp.server_info().await)
 }
-async fn reload(State(state): State<Arc<AppState>>) -> crate::http::ApiResult {
+
+async fn reload(State(state): State<Arc<AppState>>) -> ApiResult {
     state.mcp.initialize().await?;
-    state.tools.initialize().await?;
-    Ok(Json(
-        json!({"liveClients":state.mcp.clients.read().await.len(),"tools":state.mcp.list_tools().await,"packs":state.tools.packs()["packs"]}),
-    ))
+    Ok(Json(state.mcp.server_info().await))
 }
-async fn unsupported() -> Response {
-    (StatusCode::METHOD_NOT_ALLOWED, [("Allow", "POST")]).into_response()
+
+async fn config(State(state): State<Arc<AppState>>) -> ApiResult {
+    Ok(Json(state.mcp.config().await?))
 }
-async fn inbound(
+
+async fn update_config(State(state): State<Arc<AppState>>, Json(value): Json<Value>) -> ApiResult {
+    protocol::validate_config(&value).map_err(|error| ApiError::bad_request(error.to_string()))?;
+    Ok(Json(state.mcp.update_config(value).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ApplicationCall {
+    server: String,
+    name: String,
+    arguments: Option<JsonObject>,
+    input_responses: Option<InputResponses>,
+    request_state: Option<String>,
+}
+
+async fn call(
     State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    body: axum::body::Bytes,
-) -> Response {
-    let request: Value = match serde_json::from_slice(&body) {
-        Ok(value) => value,
-        Err(_) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(rpc_error(Value::Null, -32700, "Parse error")),
-            )
-                .into_response();
-        }
-    };
-    let id = request.get("id").cloned().unwrap_or(Value::Null);
-    let error = |code, message: &str| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(rpc_error(id.clone(), code, message)),
-        )
-            .into_response()
-    };
-    if !request.is_object() || request["jsonrpc"] != "2.0" || request["method"].as_str().is_none() {
-        return error(-32600, "Invalid JSON-RPC request");
+    Json(request): Json<ApplicationCall>,
+) -> ApiResult {
+    if request.server.is_empty() || request.name.is_empty() {
+        return Err(ApiError::bad_request(
+            "MCP server and tool name are required",
+        ));
     }
-    let method = request["method"].as_str().unwrap();
-    let params = &request["params"];
-    if params["_meta"][VERSION_META] != PROTOCOL_VERSION {
-        return error(-32022, "Unsupported protocol version");
-    }
-    if !params["_meta"][CLIENT_CAPABILITIES].is_object() {
-        return error(-32602, "Client capabilities are required");
-    }
-    if headers
-        .get("MCP-Protocol-Version")
-        .and_then(|v| v.to_str().ok())
-        != Some(PROTOCOL_VERSION)
-        || headers.get("Mcp-Method").and_then(|v| v.to_str().ok()) != Some(method)
-    {
-        return error(-32020, "MCP routing headers do not match request");
-    }
-    if matches!(method, "tools/call" | "resources/read" | "prompts/get") {
-        let key = if method == "resources/read" {
-            "uri"
-        } else {
-            "name"
-        };
-        let name = headers
-            .get("Mcp-Name")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| decode_header(v).ok());
-        if name.as_deref() != params[key].as_str() || name.as_deref() == Some("") {
-            return error(-32020, "Mcp-Name header does not match request");
-        }
-    }
-    if request.get("id").is_none() {
-        return StatusCode::ACCEPTED.into_response();
-    }
-    let result = match method {
-        "server/discover" => {
-            json!({"supportedVersions":[PROTOCOL_VERSION],"capabilities":{"tools":{}},"instructions":"Use get_config to inspect settings and set_config to update them.","ttlMs":3600000,"cacheScope":"public"})
-        }
-        "tools/list" => json!({"tools":[
-            {"name":"get_config","description":"Read Mimir settings.","inputSchema":{"type":"object","properties":{},"additionalProperties":false}},
-            {"name":"set_config","description":"Update provided Mimir settings.","inputSchema":{"type":"object","properties":{
-                "defaultModel":{"type":"string"},"temperature":{"type":"number"},"systemPrompt":{"type":"string"},"fallbackMaxOutputTokens":{"type":"integer"},"chatResponseMode":{"type":"string","enum":["fast","live"]}},"additionalProperties":false}}
-        ],"ttlMs":3600000,"cacheScope":"public"}),
-        "tools/call" => {
-            let name = params["name"].as_str().unwrap_or_default();
-            let args = &params["arguments"];
-            if !args.is_object() {
-                return error(-32602, "Tool arguments must be an object");
-            }
-            let output = match name {
-                "get_config" => Ok(state.config.snapshot()),
-                "set_config" => {
-                    if args.as_object().unwrap().keys().any(|k| {
-                        ![
-                            "defaultModel",
-                            "temperature",
-                            "systemPrompt",
-                            "fallbackMaxOutputTokens",
-                            "chatResponseMode",
-                        ]
-                        .contains(&k.as_str())
-                    }) {
-                        return error(-32602, "Unsupported configuration field");
-                    }
-                    state.config.update(args.clone())
-                }
-                _ => return Json(rpc_error(id, -32602, "Unknown tool")).into_response(),
-            };
-            match output {
-                Ok(value) => {
-                    json!({"content":[{"type":"text","text":serde_json::to_string_pretty(&value).unwrap()}],"isError":false})
-                }
-                Err(error) => {
-                    json!({"content":[{"type":"text","text":error.to_string()}],"isError":true})
-                }
-            }
-        }
-        _ => {
-            return (
-                StatusCode::NOT_FOUND,
-                Json(rpc_error(id, -32601, "Method not found")),
-            )
-                .into_response();
-        }
-    };
-    Json(complete(id, result)).into_response()
+    let mut params = CallToolRequestParams::new(request.name);
+    params.arguments = request.arguments;
+    params.input_responses = request.input_responses;
+    params.request_state = request.request_state;
+    let cancel = state.shutdown.child_token();
+    let _cancel_on_drop = cancel.clone().drop_guard();
+    let result = state
+        .mcp
+        .call_once(&request.server, params, &cancel)
+        .await?;
+    Ok(Json(protocol::response_value(result)?))
+}
+
+pub async fn serve_stdio(builtin: Arc<BuiltinTools>, shutdown: CancellationToken) -> Result<()> {
+    let transport = BoundedIo::<RoleServer, _, _>::new(tokio::io::stdin(), tokio::io::stdout());
+    let service = builtin.serve_with_ct(transport, shutdown).await?;
+    service.waiting().await?;
+    Ok(())
 }

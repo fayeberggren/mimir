@@ -32,11 +32,6 @@ pub(super) async fn watch_configuration(watcher_state: Arc<AppState>) {
                 tracing::warn!(%error,"MCP reload rejected; retaining active state");
                 continue;
             }
-            if previous.get(1..) != current.get(1..)
-                && let Err(error) = watcher_state.tools.initialize().await
-            {
-                tracing::warn!(%error,"Tool reload rejected; retaining active state");
-            }
         }
     }
 }
@@ -49,25 +44,5 @@ fn configuration_signature(paths: &Paths) -> Vec<(PathBuf, Option<std::time::Sys
             metadata.map_or(0, |m| m.len()),
         )
     }
-    let mut files = vec![
-        entry(&paths.settings_path),
-        entry(&paths.mcp_config_path),
-        entry(&paths.tooling_config_path),
-    ];
-    let mut packs = Vec::new();
-    for root in [&paths.system_toolpacks_dir, &paths.user_toolpacks_dir] {
-        packs.extend(
-            walkdir::WalkDir::new(root)
-                .into_iter()
-                .filter_map(Result::ok)
-                .filter(|file| {
-                    file.file_type().is_file()
-                        && file.path().extension().is_some_and(|ext| ext == "json")
-                })
-                .map(|file| entry(file.path())),
-        );
-    }
-    packs.sort_by(|a, b| a.0.cmp(&b.0));
-    files.extend(packs);
-    files
+    vec![entry(&paths.settings_path), entry(&paths.mcp_config_path)]
 }

@@ -275,46 +275,38 @@ export async function generateResearchPlan(params, options = {}) {
 	});
 }
 
-export async function getToolPacks() {
-	return requestJson('/tools/packs');
+export async function getMcpServers(options = {}) {
+	return requestJson('/mcp/servers', options);
 }
 
-export async function reloadToolPacks() {
-	return requestJson('/tools/reload', { method: 'POST' });
+export async function reloadMcpServers(options = {}) {
+	return requestJson('/mcp/reload', { ...options, method: 'POST' });
 }
 
-export async function getToolCatalog(params = {}) {
-	const search = new URLSearchParams();
-	if (params.query) search.set('query', params.query);
-	if (params.limit != null) search.set('limit', String(params.limit));
-	if (Array.isArray(params.enabledPackIds) && params.enabledPackIds.length > 0) {
-		search.set('enabled_pack_ids', params.enabledPackIds.join(','));
-	}
-	const suffix = search.toString() ? `?${search.toString()}` : '';
-	return requestJson(`/tools/catalog${suffix}`);
-}
-
-export async function listToolApprovals(taskId = '') {
+export async function listMcpApprovals(taskId = '', options = {}) {
 	const suffix = taskId ? `?task_id=${encodeURIComponent(taskId)}` : '';
-	return requestJson(`/tools/approvals${suffix}`);
+	return requestJson(`/mcp/approvals${suffix}`, options);
 }
 
-export async function approveToolApproval(approvalId, note = '') {
-	return requestJson(`/tools/approvals/${encodeURIComponent(approvalId)}/approve`, {
+export async function approveMcpApproval(approvalId, content, note = '', options = {}) {
+	return requestJson(`/mcp/approvals/${encodeURIComponent(approvalId)}/approve`, {
+		...options,
+		method: 'POST',
+		body: JSON.stringify({ note, ...(content === undefined ? {} : { content }) }),
+	});
+}
+
+export async function denyMcpApproval(approvalId, note = '', options = {}) {
+	return requestJson(`/mcp/approvals/${encodeURIComponent(approvalId)}/deny`, {
+		...options,
 		method: 'POST',
 		body: JSON.stringify({ note }),
 	});
 }
 
-export async function denyToolApproval(approvalId, note = '') {
-	return requestJson(`/tools/approvals/${encodeURIComponent(approvalId)}/deny`, {
-		method: 'POST',
-		body: JSON.stringify({ note }),
-	});
-}
-
-export async function rollbackFileEdit(params) {
-	return requestJson('/tools/file-edits/rollback', {
+export async function callMcpTool(params, options = {}) {
+	return requestJson('/mcp/call', {
+		...options,
 		method: 'POST',
 		body: JSON.stringify(params || {}),
 	});

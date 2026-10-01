@@ -268,25 +268,6 @@ pub(super) fn start_task(
     if task.cancel.is_cancelled() {
         return Ok(task);
     }
-    if let Err(error) = state.tools.begin_task_session(
-        &task.id,
-        str_field(&task.request, "chat_id"),
-        task.request
-            .get("tool_scope")
-            .cloned()
-            .unwrap_or_else(|| json!({})),
-        task.request
-            .get("tools")
-            .cloned()
-            .unwrap_or_else(|| json!([])),
-        false,
-    ) {
-        let mut data = task.state.lock().unwrap();
-        data.status = TaskStatus::Failed;
-        data.error = Some(error.to_string());
-        data.finalized = true;
-        return Err(error.into());
-    }
     task.state.lock().unwrap().status = TaskStatus::Running;
     // Register the worker while holding the same lock used by shutdown. This
     // prevents a task from escaping the shutdown join when submit races close.
@@ -294,7 +275,6 @@ pub(super) fn start_task(
     if state.shutdown.is_cancelled() {
         task.cancel();
         task.state.lock().unwrap().finalized = true;
-        state.tools.end_task_session(&task.id);
         return Ok(task);
     }
     let worker_state = state.clone();
@@ -307,22 +287,41 @@ pub(super) fn start_task(
 }
 
 async fn run_task(state: Arc<AppState>, task: Arc<Task>) {
-    let result = if task.request["job_type"] == "research" {
-        run_research(&state, &task).await
+    let result = run_generation(&state, &task).await;
+    state.mcp.end_task_session(&task.id);
+    finalize_task(&state, &task, result).await;
+}
+
+async fn run_generation(state: &AppState, task: &Task) -> Result<()> {
+    tokio::select! {
+        _ = task.cancel.cancelled() => bail!("Generation cancelled"),
+        result = state.mcp.begin_task_session(
+            &task.id, str_field(&task.request, "chat_id"),
+            task.request.get("tool_scope").cloned().unwrap_or_else(|| json!({})),
+            task.request["revision_mode"] == true,
+        ) => result?,
+    }
+    if task.cancel.is_cancelled() {
+        bail!("Generation cancelled");
+    }
+    if task.request["job_type"] == "research" {
+        run_research(state, task).await
     } else if task.request["revision_mode"] == true {
-        run_revision(&state, &task).await
+        run_revision(state, task).await
     } else {
         generate(
-            &state,
-            &task,
+            state,
+            task,
             build_messages(&task.request),
             task.request["max_tokens"].as_i64().unwrap_or(8192),
             None,
         )
         .await
         .map(|_| ())
-    };
-    state.tools.end_task_session(&task.id);
+    }
+}
+
+async fn finalize_task(state: &AppState, task: &Task, result: Result<()>) {
     let mut output = {
         let mut data = task.state.lock().unwrap();
         if let Err(error) = result

@@ -262,7 +262,10 @@ mod tests {
         assert_eq!(persisted["systemPrompt"], DEFAULT_SYSTEM_PROMPT);
         let custom = "My own prompt mentioning search_tool_catalog";
         write_json(&path, &json!({"systemPrompt":custom})).unwrap();
-        assert_eq!(Config::new(path).unwrap().get_string("systemPrompt"), custom);
+        assert_eq!(
+            Config::new(path).unwrap().get_string("systemPrompt"),
+            custom
+        );
     }
 
     #[test]

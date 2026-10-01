@@ -4,6 +4,18 @@
 	gap: 16px;
 }
 
+.settings-tools-stack { display: grid; gap: 12px; }
+.settings-mcp-server { border-top: 1px solid var(--border); padding-top: 12px; min-width: 0; overflow-wrap: anywhere; }
+.settings-mcp-server h3 { margin: 0; font-size: 1rem; }
+.settings-mcp-server p { margin: 6px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.settings-mcp-status { color: var(--text); font-size: 0.85rem; }
+.settings-mcp-server summary { cursor: pointer; padding: 8px 0; color: var(--text); }
+.settings-mcp-tools { list-style: none; padding: 0; margin: 0; }
+.settings-mcp-tools li { border-top: 1px solid var(--border); padding: 10px 0; }
+.settings-mcp-tools p { font-size: 0.85rem; color: var(--text); }
+html[data-theme^="everforest-harddark-"] .settings-mcp-status,
+html[data-theme^="everforest-harddark-"] .settings-mcp-tools p { color: var(--ef-grey2); }
+
 .settings-input-grow {
 	flex: 1;
 	min-width: 0;

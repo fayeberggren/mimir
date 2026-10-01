@@ -366,17 +366,20 @@ export function buildToolCallElement(tc) {
 
 	const nameEl = document.createElement('span');
 	nameEl.className = 'tool-call-name';
-	nameEl.textContent = formatToolName(tc.title || tc.name || 'Tool');
+	nameEl.textContent = formatToolName(tc.title || tc.toolName || tc.name || 'Tool');
 
 	summary.append(iconEl, nameEl);
 
-	if (tc.status || tc.executor) {
+	if (tc.status || tc.serverId || tc.executor) {
 		const meta = document.createElement('span');
 		meta.className = 'tool-call-meta';
 		const bits = [];
 		if (tc.status) bits.push(String(tc.status).replace(/_/g, ' '));
-		if (tc.executor) bits.push(tc.executor);
-		if (tc.riskTier) bits.push(tc.riskTier);
+		if (tc.serverId) bits.push(tc.serverId);
+		else {
+			if (tc.executor) bits.push(tc.executor);
+			if (tc.riskTier) bits.push(tc.riskTier);
+		}
 		meta.textContent = bits.join(' • ');
 		summary.appendChild(meta);
 	}
@@ -396,10 +399,11 @@ export function buildToolCallElement(tc) {
 		const label = document.createElement('div'); label.className = 'tool-call-section-label'; label.textContent = 'Edited files';
 		body.append(label, editedFilesEl);
 	}
-	if (tc.output != null) {
+	const output = tc.mcpResult ?? tc.output;
+	if (output != null) {
 		const label = document.createElement('div'); label.className = 'tool-call-section-label'; label.textContent = 'Output';
 		const code  = document.createElement('pre');  code.className  = 'tool-call-code';
-		code.textContent = typeof tc.output === 'object' ? JSON.stringify(tc.output, null, 2) : String(tc.output);
+		code.textContent = typeof output === 'object' ? JSON.stringify(output, null, 2) : String(output);
 		body.append(label, code);
 	}
 	if (tc.error) {

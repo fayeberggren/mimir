@@ -19,13 +19,13 @@ Planned work, ideas, and fixes are listed in [roadmap.md](roadmap.md).
 | Area | Included |
 | --- | --- |
 | Secure local shell | Password setup/login, bearer-authenticated protected routes, exact-origin request gating, encrypted saved chat data, and backend health monitoring |
-| AI chat workflow | Graph-threaded chats, lazy chat loading, background generation tasks, reconnectable streaming, reasoning blocks, per-chat tool-pack scope, inline tool-call rendering |
+| AI chat workflow | Graph-threaded chats, lazy chat loading, background generation tasks, reconnectable streaming, reasoning blocks, per-chat MCP tool selection, inline tool-call rendering |
 | Transcript UX | Message editing, regenerate-from-here, branching, raw-copy behavior, markdown rendering, code-block actions, colour previews |
 | Model management | LM Studio configuration, built-in `llama.cpp` backend building/switching, HuggingFace GGUF search/download/delete/tokenizer install |
 | Tuning and personalisation | Theme palettes, AI behavior settings, token-confidence display/history controls, title-generation settings, default AI tool working directory, and weather location/unit settings |
-| Integration surface | REST API, backend lifecycle/status endpoints, task endpoints, tool-pack discovery/reload, approval and file-edit rollback endpoints, MCP client loading/bridging, built-in MCP config tools, `/mcp` JSON-RPC surface |
+| Integration surface | REST API, backend lifecycle/status endpoints, task endpoints, MCP server discovery/reload, form elicitation, checkpoint rollback, built-in and external MCP tools, `/mcp` JSON-RPC surface |
 
-The tool system ships with real bundled calculator, web-search, file-reader, filesystem, sandboxed CLI, weather, local-ecosystem, and assistant-workspace packs plus the synthetic internal control-plane pack used for deferred discovery and schema loading. Additional packs can still be added locally or bridged in from MCP servers.
+Mimir ships one built-in MCP server with calculator, web search, file reading, filesystem, sandboxed CLI, weather, internet testing, system inspection, and chat workspace tools. External MCP servers use the same discovery and call protocol.
 
 ---
 
@@ -59,14 +59,14 @@ The tool system ships with real bundled calculator, web-search, file-reader, fil
 
 | Feature | What it does |
 | --- | --- |
-| Bundled calculator pack | Ships schema-first native math tools, including a typed calculator and a batch fallback worker. |
-| Bundled web-search pack | Ships a real indexed web-search subsystem instead of example/demo HTTP tools. |
-| Bundled file-reader pack | Ships a native local text file reader with line and character limits, exact text slices, document versions, EOL state, and compact line metadata. |
-| Bundled filesystem pack | Ships local directory listing, bounded directory trees, active-folder inspection, session working-directory changes, and checkpointed file editing with version-guarded range, line, and whole-file operations. |
-| Bundled sandboxed CLI pack | Ships a bounded local shell command runner inside the sandbox, rooted at the active AI working directory with conditional approval for touchy operations. |
+| Built-in MCP calculator tools | Ships schema-first native math tools, including a typed calculator and a batch fallback worker. |
+| Built-in MCP web-search tools | Ships a real indexed web-search subsystem instead of example/demo HTTP tools. |
+| Built-in MCP file reader | Ships a native local text file reader with line and character limits, exact text slices, document versions, EOL state, and compact line metadata. |
+| Built-in MCP filesystem tools | Ships local directory listing, bounded directory trees, active-folder inspection, session working-directory changes, and checkpointed file editing with version-guarded range, line, and whole-file operations. |
+| Built-in MCP CLI tool | Ships a bounded local shell command runner inside the sandbox, rooted at the active AI working directory with conditional approval for touchy operations. |
 | Configurable AI tool working directory | New tool sessions start in the configured default working directory, which is normalised from Settings and falls back to the user's home directory. |
-| Bundled weather pack | Ships a read-only native weather tool for the configured user location, with current conditions, daily forecasts, and historical daily weather lookups. |
-| Bundled assistant-workspace pack | Ships per-chat `chat_notes` and `todo_list` tools so the AI can keep durable notes, an active plan, and chat-scoped task progress. |
+| Built-in MCP weather tool | Ships a read-only native weather tool for the configured user location, with current conditions, daily forecasts, and historical daily weather lookups. |
+| Built-in MCP workspace tools | Ships per-chat `chat_notes` and `todo_list` tools so the AI can keep durable notes, an active plan, and chat-scoped task progress. |
 | Web search ranking and fallback | `search_web` ranks indexed pages with SQLite FTS5 and can fall back to live web results when the local index misses. |
 | Stored result opening | `open_result` returns cleaned indexed text, metadata, and discovered links by `doc_id`. |
 | Live fetch and indexing | `fetch_url` fetches live pages, obeys robots/sitemaps, canonicalises URLs, deduplicates content, and updates the local index. |
@@ -92,7 +92,7 @@ The tool system ships with real bundled calculator, web-search, file-reader, fil
 | Chat deletion | Chats can be deleted from the sidebar and from backend storage. |
 | AI-generated titles | New chats can receive an automatically generated title after the first user turn, using configurable title-model settings. |
 | Per-chat model persistence | Each chat can remember its selected model independently from the global default. |
-| Per-chat tool-pack scope | Each chat stores its own enabled tool-pack IDs separately from other chats. |
+| Per-chat MCP scope | Each chat stores its selected MCP tools and servers separately from other chats. |
 
 ### Conversation Graph Instead of a Flat Transcript
 
@@ -299,55 +299,40 @@ The backend exposes API groups for:
 - Default AI tool working directory plus weather location/unit settings through the shared settings API
 - `llama.cpp` backend selection/removal, building, build logs/status, reloads, dismissal, and pool status
 - HuggingFace search, metadata, file listing, download tracking, cancellation, and tokenizer installation
-- Tool-pack discovery, reload, catalog search, approval resolution, and checkpointed file-edit rollback
-- MCP aggregated tools/config reload plus the MCP 2026-07-28 `/mcp` Streamable HTTP endpoint
+- MCP server/tool discovery, reload, form elicitation resolution, and checkpoint rollback
+- MCP server configuration plus the MCP 2026-07-28 `/mcp` Streamable HTTP endpoint
 
-### Tooling Infrastructure
-
-| Feature | What it does |
-| --- | --- |
-| Runtime tool-pack directories | The app creates system and user tool-pack directories at startup. |
-| `data/tooling.json` state | Tool-system state such as disabled pack IDs is stored in a dedicated tooling config file. |
-| Manifest-driven pack format | Tool packs are defined by `pack.json` plus per-tool JSON manifests, rather than being hardcoded into the frontend. |
-| Embedded bundled tool packs | Bundled system packs are embedded into the backend binary at build time and synced into runtime `toolpacks/` on startup. |
-| Pack discovery and hot reload | Tool packs can be discovered and reloaded without rebuilding the app. |
-| Settings pack visibility | The Settings page shows discovered packs, executor types, tool counts, and sandbox health. |
-| Per-chat pack enablement | Each chat can enable or disable discovered packs from the toolbar. |
-| Approval workflow | Tool executions can pause for approval, with list/approve/deny endpoints and inline chat actions. |
-| Multiple executor backends | The execution layer supports native, HTTP, sandbox, and MCP-backed tools. |
-| Strict input-schema validation | Tool arguments are validated against each tool's declared JSON schema before execution, and invalid calls fail fast as failed tool events. |
-| Internal control-plane pack | Fresh installs include a synthetic pack for deferred tool-catalog search and schema loading. |
-| Bundled calculator pack | Fresh installs include a calculator pack with a native scientific calculator and a sandboxed batch-math fallback tool. |
-| Bundled web-search pack | Fresh installs include a web-search pack with SQLite FTS5 indexing, robots/sitemap-aware fetching, canonicalisation, deduplication, snippets, related-result lookup, and subsystem status reporting. |
-| Bundled file-reader pack | Fresh installs include exact local text-file reads with document versions, EOL metadata, truncation metadata, and optional numbered views. |
-| Bundled filesystem pack | Fresh installs include directory listing, bounded tree rendering, working-directory management, and checkpointed file editing. |
-| Bundled sandboxed CLI pack | Fresh installs include a bounded shell command runner with sandbox execution and conditional approval for commands such as `rm`, redirects, metadata changes, destructive git operations, and network-enabled runs. |
-| Bundled weather pack | Fresh installs include read-only weather lookup for the configured location, with current conditions, daily forecast/archive output, geocoding, and configurable units. |
-| File-edit rollback API | Checkpoint descriptors from filesystem edits can be restored through `/api/tools/file-edits/rollback`. |
-| Current shipped tool state | The repository ships the internal control-plane pack plus bundled calculator, web-search, file-reader, filesystem, sandboxed CLI, weather, local-ecosystem, and assistant-workspace packs out of the box; additional packs can be added locally or via MCP. |
-
-### MCP Support
+### MCP tools
 
 | Feature | What it does |
 | --- | --- |
-| `data/mcp.json` configuration | MCP clients are loaded from a dedicated on-disk configuration file. |
-| HTTP MCP clients | Remote MCP servers can be connected over HTTP. |
-| stdio MCP clients | Local MCP servers can be spawned and connected over stdio. |
-| Live reload | MCP configuration can be reloaded without rebuilding the app. |
-| MCP virtual packs | Live MCP tools can be bridged into the tool system as opt-in virtual packs. |
-| Aggregated tool list | Tools from live MCP clients are collected and exposed through the API in a single merged list. |
-| Server-qualified tool names | Aggregated MCP tool names are prefixed so tools from different servers do not collide. |
-| JSON-RPC MCP endpoint | The backend exposes an `/mcp` JSON-RPC surface. |
-| Built-in MCP config tools | The app exposes built-in `get_config` and `set_config` MCP tools alongside externally loaded MCP tools. |
-| Empty default MCP state | Fresh installs start with an empty `mcpServers` object, so no external MCP tools are available until configured. |
+| Current protocol | Uses MCP 2026-07-28 through the official stable Rust SDK, including stateless discovery, standard routing headers, and multi-round tool calls. |
+| Built-in server | All bundled tools expose standard MCP descriptors and run through `tools/call`. No custom packs or executor variants remain. |
+| HTTP and stdio | `/mcp` exposes the authenticated built-in server over Streamable HTTP; `mimir mcp-server` exposes it over stdio. |
+| External server configuration | `data/mcp.json` contains command or HTTP server connections. Changes reload without rebuilding. Unavailable servers remain visible. |
+| Chat selection | Select default tools, individual tools, or all tools on a server. External tools are opt-in. Selected schemas are supplied before generation. |
+| Form elicitation | Protected calls return `input_required`. Clients request a decision and resume with `inputResponses` and a one-use `requestState`. |
+| Input validation | JSON Schema validation checks tool arguments and elicitation responses before effects. |
+| Identity | Server-qualified model names preserve tool identity through name normalization and conversation replay. |
+| Calculator | Scientific calculations and sandboxed Python batch math. |
+| Web search | SQLite FTS5 index, robots and sitemap processing, bounded fetching, canonicalization, deduplication, snippets, related results, and crawler status. |
+| Filesystem | Exact text reads, document versions, EOL metadata, bounded listings and trees, chat working directories, and checkpointed edits. |
+| Sandboxed CLI | Bubblewrap process isolation, conditional approval, explicit network permission, output/time limits, and cancellation cleanup. |
+| Weather | Open-Meteo geocoding, current conditions, forecast/archive dates, and configured units. |
+| Workspace | Durable chat notes and TODO lists preserve their existing on-disk format. |
+| System and network | Local ecosystem inspection and bounded internet connection testing. |
+| Draft tools | Six revision tools operate on an isolated task draft. |
+| Configuration | `get_config` and approved `set_config` calls are available explicitly, outside the default model selection. |
+| Rollback | `rollback_file_edit` restores guarded checkpoints through MCP. |
+| Migration | Saved built-in and external pack choices convert to MCP identities. Removed or ambiguous custom choices produce warnings. Old pack files remain untouched and are no longer loaded. |
 
 ### Chat Tool Pipeline
 
 | Feature | What it does |
 | --- | --- |
-| Tool-call parsing from LM Studio | The LM Studio backend can parse supported model tool-call output and hand it to the tool system. |
+| Tool-call parsing from LM Studio | The LM Studio backend can parse supported model tool-call output and call the selected MCP server. |
 | Tool-call parsing from managed `llama.cpp` | The managed `llama.cpp` backend can do the same for supported tool-calling models. |
-| Tool scope on generation tasks | Generation requests carry the current chat's enabled pack scope. |
+| Tool scope on generation tasks | Generation requests carry the current chat's MCP tool scope. |
 | Transcript-visible execution records | Tool executions are streamed back into the chat transcript with input, output, status, and approval details. |
 | Approval-aware task states | A generation task can enter a `waiting_approval` state until the user resolves a pending tool action. |
 | Malformed tool-call recovery | If a model emits malformed tool-call argument JSON, the backend turns it into a failed tool event instead of aborting the whole response. |
@@ -364,4 +349,4 @@ The backend exposes API groups for:
 | Linux | Rust backend and official llama.cpp CPU runtime validated on Linux x86_64 |
 | Windows, macOS, and cross-compilation | Not validated by the current build flow |
 
-The Rust build produces `target/release/mimir` and embeds the browser frontend and bundled tool packs. Build and migration instructions are in the [README](../README.md#building).
+The Rust build produces `target/release/mimir` and embeds the browser frontend and built-in MCP tool definitions. Build and migration instructions are in the [README](../README.md#building).

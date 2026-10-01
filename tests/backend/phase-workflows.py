@@ -43,7 +43,7 @@ def workflow(chat_id, mode, expected_phases, expected_answer, **options):
     submitted = api("/api/tasks/generate", {
         "model": "stub-model", "prompt": prompt, "messages": [{"role": "user", "content": prompt}],
         "chat_id": chat_id, "parent_user_node_id": "user", "max_tokens": 128,
-        "tool_scope": {"enabledPackIds": []}, **options,
+        "tool_scope": {"useDefaultTools": False, "tools": []}, **options,
     })
     task_id = submitted["task_id"]
     headers, full_stream = request(f"/api/tasks/{task_id}/stream")
@@ -86,6 +86,33 @@ def workflow(chat_id, mode, expected_phases, expected_answer, **options):
         assert output["status"] == "completed", output
         assert output["startedAt"] <= output["completedAt"], output
     assert trace["events"][-1]["operation"] == "commit_final", trace
+    revision_records = [event["output"] for event in events if event.get("type") == "revision_event"]
+    assert revision_records and revision_records[-1]["operation"] == "commit_final", events
+    assert all(record["event_id"] and isinstance(record["timestamp"], int) for record in revision_records), revision_records
+    assert all(record["mode"] == mode for record in revision_records), revision_records
+    # Progress updates share an event ID. The trace retains its latest payload
+    # in the order each logical event first appeared.
+    latest_records = {record["event_id"]: record for record in revision_records}
+    logical_events = []
+    latest_issues = {}
+    for record in latest_records.values():
+        event = {"id": record["event_id"], **{
+            key: record[key] for key in ["operation", "stage", "timestamp", "summary", "patch"]
+        }}
+        if "change_summary" in record:
+            event["changeSummary"] = record["change_summary"]
+        logical_events.append(event)
+    for record in revision_records:
+        latest_issues.update({issue["id"]: issue for issue in record.get("issues", [])})
+    assert trace["events"] == logical_events, (logical_events, trace)
+    assert trace["issues"] == list(latest_issues.values()), (latest_issues, trace)
+    final = revision_records[-1]
+    assert final["final"] is True and final["content"] == expected_answer, final
+    assert final["patch"] == [{"op": "replace", "path": "/content", "value": expected_answer}], final
+    assert trace["changeSummary"] == final["change_summary"], (final, trace)
+    # The fixture never requests a tool. Phase orchestration emits app events.
+    assert result["toolCalls"] == [], result["toolCalls"]
+    assert not any(event.get("type") == "tool_event" for event in events), events
 
     for offset in [0, 3, len(frames) - 1, len(frames)]:
         _, replay = request(f"/api/tasks/{task_id}/stream", headers={"X-Chunk-Offset": str(offset)})

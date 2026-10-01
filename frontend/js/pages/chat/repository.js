@@ -1,9 +1,9 @@
 import { appendNode, createEmptyGraph, ensureGraph } from "./graph.js";
 import { deleteChatData, getChatData, getChatsData, saveChatData, saveChatsData } from "../../core/http.js";
+import { DEFAULT_TOOL_SCOPE, migrateToolScope, normalizeToolScope } from '../../services/mcp.js';
 
 const LAST_MODEL_KEY = "mimir:lastModel";
 const LAST_TOOL_SCOPE_KEY = "mimir:lastToolScope";
-const DEFAULT_TOOL_SCOPE = Object.freeze({ useDefaultPacks: true, enabledPackIds: [] });
 
 let chats = [];
 let currentChatId = null;
@@ -34,6 +34,7 @@ function buildChatSummary(chat) {
 	};
 	if (chat?.model) summary.model = chat.model;
 	if (chat?.toolScope && typeof chat.toolScope === 'object') summary.toolScope = normalizeToolScope(chat.toolScope);
+	if (Array.isArray(chat?.toolScopeMigrationWarnings)) summary.toolScopeMigrationWarnings = [...chat.toolScopeMigrationWarnings];
 	return summary;
 }
 
@@ -51,20 +52,6 @@ function compareChatsByRecentActivity(a, b) {
 
 function sortChatsByRecentActivity() {
 	chats.sort(compareChatsByRecentActivity);
-}
-
-function normalizeEnabledPackIds(enabledPackIds) {
-	return Array.isArray(enabledPackIds)
-		? [...new Set(enabledPackIds.filter(Boolean).map(String))]
-		: [];
-}
-
-function normalizeToolScope(toolScope, fallback = DEFAULT_TOOL_SCOPE) {
-	const source = toolScope && typeof toolScope === 'object' ? toolScope : fallback;
-	return {
-		useDefaultPacks: source?.useDefaultPacks === true,
-		enabledPackIds: normalizeEnabledPackIds(source?.enabledPackIds),
-	};
 }
 
 function replaceChatAt(index, chat) {
@@ -216,6 +203,8 @@ export function createNewChat() {
 		toolScope: normalizeToolScope(getLastSelectedToolScope() || DEFAULT_TOOL_SCOPE),
 		researchEnabled: false,
 	};
+	const migrationWarnings = getLastSelectedToolScopeWarnings();
+	if (migrationWarnings.length) chat.toolScopeMigrationWarnings = migrationWarnings;
 
 	chats.unshift(chat);
 	sortChatsByRecentActivity();
@@ -285,6 +274,10 @@ export function getChatToolScope(chatId) {
 	return normalizeToolScope(toolScope);
 }
 
+export function getChatToolScopeWarnings(chatId) {
+	return getChatById(chatId)?.toolScopeMigrationWarnings || [];
+}
+
 export function getChatResearchEnabled(chatId) {
 	return getChatById(chatId)?.researchEnabled === true;
 }
@@ -297,13 +290,11 @@ export function setChatModel(chatId, model) {
 	saveChats();
 }
 
-export function setChatToolScope(chatId, enabledPackIds, options = {}) {
+export function setChatToolScope(chatId, toolScope) {
 	const chat = getChatById(chatId);
 	if (!chat) return;
-	chat.toolScope = normalizeToolScope({
-		useDefaultPacks: options.useDefaultPacks === true,
-		enabledPackIds,
-	});
+	chat.toolScope = normalizeToolScope(toolScope);
+	delete chat.toolScopeMigrationWarnings;
 	setLastSelectedToolScope(chat.toolScope);
 	saveChats();
 }
@@ -334,28 +325,43 @@ export function setLastSelectedModel(model) {
 	} catch {}
 }
 
-export function getLastSelectedToolScope() {
+function readLastToolScope() {
 	try {
 		const raw = localStorage.getItem(LAST_TOOL_SCOPE_KEY);
 		if (!raw) return null;
 		const parsed = JSON.parse(raw);
-		if (Array.isArray(parsed)) {
-			return { useDefaultPacks: false, enabledPackIds: normalizeEnabledPackIds(parsed) };
-		}
-		if (!parsed || typeof parsed !== 'object') return null;
-		return normalizeToolScope(parsed);
+		return parsed && typeof parsed === 'object' ? parsed : null;
 	} catch {
 		return null;
 	}
 }
 
-export function setLastSelectedToolScope(toolScope) {
+export function getLastSelectedToolScope() {
+	const source = readLastToolScope();
+	return source ? migrateToolScope(source).scope : null;
+}
+
+export function getLastSelectedToolScopeWarnings() {
+	return migrateToolScope(readLastToolScope()).warnings;
+}
+
+export function migrateLastSelectedToolScope(servers) {
+	const source = readLastToolScope();
+	if (!source) return;
+	const { scope, warnings } = migrateToolScope(source, servers);
+	setLastSelectedToolScope(scope, warnings);
+}
+
+export function setLastSelectedToolScope(toolScope, migrationWarnings = []) {
 	try {
 		if (!toolScope) {
 			localStorage.removeItem(LAST_TOOL_SCOPE_KEY);
 			return;
 		}
-		localStorage.setItem(LAST_TOOL_SCOPE_KEY, JSON.stringify(normalizeToolScope(toolScope)));
+		localStorage.setItem(LAST_TOOL_SCOPE_KEY, JSON.stringify({
+			...normalizeToolScope(toolScope),
+			...(migrationWarnings.length ? { migrationWarnings } : {}),
+		}));
 	} catch {}
 }
 

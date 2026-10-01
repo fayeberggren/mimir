@@ -732,9 +732,58 @@
 
 /* Tools menu with toggles */
 .chat-tools-menu {
-    min-width: 180px;
+    width: min(360px, calc(100vw - 32px));
+    min-width: 0;
+    max-height: min(60vh, 480px);
+    overflow-y: auto;
     padding: 6px;
 }
+
+.chat-tool-server {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 6px 0 0;
+    padding: 6px 0 0;
+    min-width: 0;
+}
+
+.chat-tool-server legend {
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    color: var(--text);
+}
+
+.chat-tools-menu .chat-tool-toggle { min-height: 48px; }
+.chat-tools-menu .chat-tool-check { border-color: var(--mcp-secondary, var(--text)); }
+.chat-tool-copy { display: grid; gap: 3px; min-width: 0; }
+.chat-tool-label, .chat-tool-description { overflow-wrap: anywhere; }
+.chat-tool-description, .chat-tool-selection-status, .chat-tool-empty {
+    color: var(--mcp-secondary, var(--text));
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+.chat-tool-selection-status, .chat-tool-empty, .chat-tool-warning { padding: 8px 10px; }
+.chat-tool-warning { color: var(--text); font-size: 0.8rem; line-height: 1.5; }
+.chat-tool-toggle input:indeterminate + .chat-tool-check {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+.chat-tool-toggle input:indeterminate + .chat-tool-check::after {
+    content: '';
+    width: 10px;
+    height: 2px;
+    background: var(--bg);
+}
+html[data-theme^="everforest-harddark-"] .chat-tools-menu { --mcp-secondary: var(--ef-grey2); }
+
+.mcp-elicitation-form { display: grid; gap: 12px; }
+.mcp-elicitation-field { display: grid; gap: 6px; color: var(--text); }
+.mcp-elicitation-description { font-size: 0.85rem; line-height: 1.5; }
+.mcp-elicitation-choice { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.mcp-elicitation-choice input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+.mcp-elicitation-form fieldset { border: 1px solid var(--border); padding: 8px 12px; min-width: 0; }
+.mcp-elicitation-status { color: var(--text); overflow-wrap: anywhere; }
 
 .chat-tool-toggle {
     display: flex;

@@ -1,4 +1,4 @@
-import { getToolPacks, reloadToolPacks } from '../../core/http.js';
+import { getMcpServers, reloadMcpServers } from '../../core/http.js';
 
 function setValue(root, selector, value) {
 	const element = root.querySelector(selector);
@@ -114,81 +114,58 @@ document.addEventListener('click', () => {
 	});
 });
 
-function buildChip(text) {
-	const chip = document.createElement('span');
-	chip.className = 'settings-inline-chip';
-	chip.textContent = text;
-	return chip;
-}
-
-function renderPackList(container, packs) {
-	container.innerHTML = '';
-
-	if (!Array.isArray(packs) || packs.length === 0) {
+function renderServerList(container, servers) {
+	container.replaceChildren();
+	if (!servers.length) {
 		const empty = document.createElement('div');
 		empty.className = 'settings-placeholder';
-		empty.textContent = 'No tool packs discovered.';
+		empty.textContent = 'No MCP servers configured.';
 		container.appendChild(empty);
 		return;
 	}
-
-	for (const pack of packs) {
-		const card = document.createElement('div');
-		card.className = 'settings-tool-pack';
-
-		const head = document.createElement('div');
-		head.className = 'settings-tool-pack-head';
-
-		const titleWrap = document.createElement('div');
-		titleWrap.className = 'settings-tool-pack-copy';
-		const title = document.createElement('div');
-		title.className = 'settings-tool-pack-title';
-		title.textContent = pack.title || pack.id || 'Tool Pack';
-		const description = document.createElement('div');
-		description.className = 'settings-tool-pack-description';
-		description.textContent = pack.description || '';
-		titleWrap.append(title, description);
-
-		const chipRow = document.createElement('div');
-		chipRow.className = 'settings-tool-pack-chips';
-		chipRow.append(
-			buildChip(pack.sourceType || 'system'),
-			buildChip(`${pack.toolCount || 0} tool${Number(pack.toolCount || 0) === 1 ? '' : 's'}`),
-			buildChip(pack.defaultEnabled ? 'default enabled' : 'opt-in')
-		);
-		if (Array.isArray(pack.executors)) {
-			for (const executor of pack.executors) {
-				chipRow.appendChild(buildChip(executor));
-			}
+	for (const server of servers) {
+		const card = document.createElement('section');
+		card.className = 'settings-mcp-server';
+		const title = document.createElement('h3');
+		title.textContent = server.title || server.id;
+		const status = document.createElement('p');
+		status.className = 'settings-mcp-status';
+		status.textContent = `${server.available ? 'Available' : 'Unavailable'} · ${server.transport || 'MCP'}`;
+		card.append(title, status);
+		if (server.error) {
+			const error = document.createElement('p');
+			error.textContent = server.error;
+			card.appendChild(error);
 		}
-
-		head.append(titleWrap, chipRow);
-		card.appendChild(head);
-
-		if (pack.health) {
-			const health = document.createElement('div');
-			health.className = 'settings-tool-pack-health';
-			if (pack.health.sandbox) {
-				health.textContent = pack.health.sandbox.available
-					? 'Sandbox executor available'
-					: `Sandbox unavailable: ${pack.health.sandbox.reason || 'bubblewrap not found'}`;
-			} else {
-				health.textContent = pack.health.available === false
-					? 'Some executors unavailable'
-					: 'Executors ready';
+		const tools = Array.isArray(server.tools) ? server.tools : [];
+		const details = document.createElement('details');
+		const summary = document.createElement('summary');
+		summary.textContent = `${tools.length} tool${tools.length === 1 ? '' : 's'}`;
+		details.appendChild(summary);
+		const list = document.createElement('ul');
+		list.className = 'settings-mcp-tools';
+		for (const tool of tools) {
+			const item = document.createElement('li');
+			const name = document.createElement('strong');
+			name.textContent = tool.title || tool.annotations?.title || tool.name;
+			item.appendChild(name);
+			if (tool.description) {
+				const description = document.createElement('p');
+				description.textContent = tool.description;
+				item.appendChild(description);
 			}
-			card.appendChild(health);
+			list.appendChild(item);
 		}
-
+		details.appendChild(list);
+		card.appendChild(details);
 		container.appendChild(card);
 	}
 }
 
-export function mountToolsSection(root) {
-	const listEl = root.querySelector('#tool-packs-list');
-	const reloadBtn = root.querySelector('#reload-tool-packs');
-	const statusEl = root.querySelector('#tool-packs-status');
-	const sandboxEl = root.querySelector('#tool-sandbox-health');
+export function mountToolsSection(root, signal) {
+	const listEl = root.querySelector('#mcp-servers-list');
+	const reloadBtn = root.querySelector('#reload-mcp-servers');
+	const statusEl = root.querySelector('#mcp-servers-status');
 	const defaultWorkingDirectoryInput = root.querySelector('#ai-tools-working-directory-input');
 	const weatherLocationInput = root.querySelector('#weather-location-input');
 	const weatherMeasurementSystemSelect = root.querySelector('#weather-measurement-system');
@@ -210,47 +187,27 @@ export function mountToolsSection(root) {
 		}
 	};
 
-	weatherMeasurementSystemSelect?.addEventListener('change', renderWeatherCustomUnits);
+	weatherMeasurementSystemSelect?.addEventListener('change', renderWeatherCustomUnits, { signal });
 
+	let renderRevision = 0;
 	const render = async (reload = false) => {
-		if (!listEl) return;
-		if (statusEl) statusEl.textContent = reload ? 'Reloading…' : 'Loading…';
+		if (!listEl || signal?.aborted) return;
+		const revision = ++renderRevision;
+		if (statusEl) statusEl.textContent = reload ? 'Reloading servers…' : 'Loading servers…';
+		if (reloadBtn) reloadBtn.disabled = true;
 		try {
-			const data = reload ? await reloadToolPacks() : await getToolPacks();
-			renderPackList(listEl, data?.packs || []);
-			if (sandboxEl) {
-				const sandbox = data?.sandbox || {};
-				sandboxEl.textContent = sandbox.available
-					? `Sandbox: available (${sandbox.binary || 'bwrap'})`
-					: `Sandbox: unavailable${sandbox.reason ? ` — ${sandbox.reason}` : ''}`;
-			}
-			if (statusEl) {
-				statusEl.textContent = reload ? 'Reloaded.' : '';
-				if (reload) {
-					setTimeout(() => {
-						if (statusEl.textContent === 'Reloaded.') statusEl.textContent = '';
-					}, 2500);
-				}
-			}
-		} catch (err) {
-			if (statusEl) statusEl.textContent = `Error: ${err.message}`;
-			if (sandboxEl) sandboxEl.textContent = 'Sandbox: unavailable';
-			if (listEl) {
-				listEl.innerHTML = '';
-				const error = document.createElement('div');
-				error.className = 'settings-placeholder';
-				error.textContent = 'Could not load tool pack state.';
-				listEl.appendChild(error);
-			}
+			const data = reload ? await reloadMcpServers({ signal }) : await getMcpServers({ signal });
+			if (signal?.aborted || revision !== renderRevision) return;
+			renderServerList(listEl, Array.isArray(data?.servers) ? data.servers : []);
+			if (statusEl) statusEl.textContent = reload ? 'Servers reloaded.' : '';
+		} catch (error) {
+			if (signal?.aborted || revision !== renderRevision) return;
+			if (statusEl) statusEl.textContent = `Could not load MCP servers: ${error.message}`;
+		} finally {
+			if (!signal?.aborted && revision === renderRevision && reloadBtn) reloadBtn.disabled = false;
 		}
 	};
-
-	reloadBtn?.addEventListener('click', () => {
-		reloadBtn.disabled = true;
-		render(true).finally(() => {
-			reloadBtn.disabled = false;
-		});
-	});
+	reloadBtn?.addEventListener('click', () => render(true), { signal });
 
 	render(false);
 

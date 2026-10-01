@@ -95,6 +95,7 @@ impl ChatStore {
             "updatedAt",
             "model",
             "toolScope",
+            "toolScopeMigrationWarnings",
             "researchEnabled",
         ] {
             if let Some(value) = summary.get(field) {

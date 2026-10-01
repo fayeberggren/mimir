@@ -79,9 +79,7 @@ async fn failed_startup_reports_an_error_instead_of_success() {
     let root = tempfile::tempdir().unwrap();
     let data = root.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
-    // Tool configuration is initialized after the owned state exists, so this
-    // exercises cleanup of a partially initialized application.
-    std::fs::write(data.join("tooling.json"), b"{broken").unwrap();
+    std::fs::write(data.join("mcp.json"), b"{broken").unwrap();
     let mut child = start(&data, available_port());
     let status = timeout(Duration::from_secs(5), child.wait())
         .await
@@ -112,12 +110,16 @@ async fn occupied_listening_port_fails_and_cleans_up() {
 }
 
 #[tokio::test]
-async fn external_settings_and_tool_configuration_reload_in_the_running_process() {
+async fn settings_and_mcp_reload_while_legacy_tooling_is_ignored() {
     let root = tempfile::tempdir().unwrap();
     let data = root.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let legacy = data.join("tooling.json");
+    std::fs::write(&legacy, b"{broken").unwrap();
     let port = available_port();
     let mut child = start(&data, port);
     ready(&mut child, port).await;
+    assert_eq!(std::fs::read(&legacy).unwrap(), b"{broken");
     let base = format!("http://127.0.0.1:{port}");
     let client = reqwest::Client::new();
     let setup: serde_json::Value = client
@@ -142,9 +144,13 @@ async fn external_settings_and_tool_configuration_reload_in_the_running_process(
         .unwrap(),
     )
     .unwrap();
+    std::fs::write(&legacy, br#"{"disabledPackIds":["calculator"]}"#).unwrap();
     std::fs::write(
-        data.join("tooling.json"),
-        br#"{"disabledPackIds":["calculator"]}"#,
+        data.join("mcp.json"),
+        serde_json::to_vec(&json!({"mcpServers":{
+            "Disabled fixture":{"command":"/bin/sh","args":["-c","exit 91"],"disabled":true}
+        }}))
+        .unwrap(),
     )
     .unwrap();
     timeout(Duration::from_secs(5), async {
@@ -161,8 +167,8 @@ async fn external_settings_and_tool_configuration_reload_in_the_running_process(
                 .json()
                 .await
                 .unwrap();
-            let packs: serde_json::Value = client
-                .get(format!("{base}/api/tools/packs"))
+            let inventory: serde_json::Value = client
+                .get(format!("{base}/api/mcp/servers"))
                 .header("Origin", &base)
                 .bearer_auth(token)
                 .send()
@@ -173,13 +179,27 @@ async fn external_settings_and_tool_configuration_reload_in_the_running_process(
                 .json()
                 .await
                 .unwrap();
-            if settings["temperature"] == 0
-                && !packs["packs"]
-                    .as_array()
-                    .unwrap()
+            let servers = inventory["servers"].as_array().unwrap();
+            let reloaded = servers.iter().any(|server| {
+                server["id"] == "Disabled fixture"
+                    && server["disabled"] == true
+                    && server["available"] == false
+                    && server["tools"] == json!([])
+                    && server.get("error").is_none()
+            });
+            if settings["temperature"] == 0 && reloaded {
+                let builtin = servers
                     .iter()
-                    .any(|pack| pack["id"] == "calculator")
-            {
+                    .find(|server| server["id"] == "builtin")
+                    .unwrap();
+                assert_eq!(builtin["available"], true);
+                assert!(
+                    builtin["tools"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|tool| tool["name"] == "calculate")
+                );
                 break;
             }
             sleep(Duration::from_millis(50)).await;
@@ -187,6 +207,10 @@ async fn external_settings_and_tool_configuration_reload_in_the_running_process(
     })
     .await
     .expect("external configuration was not applied");
+    assert_eq!(
+        std::fs::read(&legacy).unwrap(),
+        br#"{"disabledPackIds":["calculator"]}"#
+    );
     kill(Pid::from_raw(child.id().unwrap() as i32), Signal::SIGTERM).unwrap();
     assert!(
         timeout(Duration::from_secs(5), child.wait())

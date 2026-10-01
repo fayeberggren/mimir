@@ -23,6 +23,15 @@ pub(super) fn validate_request(body: &Value) -> Result<(), ApiError> {
     {
         return Err(ApiError::bad_request("messages must be an array"));
     }
+    if body.get("tools").is_some() {
+        return Err(ApiError::bad_request(
+            "Raw tool definitions are unsupported; select MCP tools with tool_scope",
+        ));
+    }
+    if let Some(scope) = body.get("tool_scope") {
+        crate::mcp::validate_tool_scope(scope)
+            .map_err(|error| ApiError::bad_request(error.to_string()))?;
+    }
     Ok(())
 }
 
@@ -40,6 +49,15 @@ pub(super) async fn token_count(
     State(state): State<Arc<AppState>>,
     Json(body): Json<Value>,
 ) -> ApiResult {
+    if body.get("tools").is_some() {
+        return Err(ApiError::bad_request(
+            "Raw tool definitions are unsupported; select MCP tools with tool_scope",
+        ));
+    }
+    if let Some(scope) = body.get("tool_scope") {
+        crate::mcp::validate_tool_scope(scope)
+            .map_err(|error| ApiError::bad_request(error.to_string()))?;
+    }
     if !body["model"].is_string()
         || !(body["messages"].is_array()
             || body["prompt"].is_string()
@@ -50,15 +68,17 @@ pub(super) async fn token_count(
         ));
     }
     let session_id = format!("token_count_{}", uuid::Uuid::new_v4());
-    state.tools.begin_task_session(
-        &session_id,
-        "",
-        body.get("tool_scope").cloned().unwrap_or_else(|| json!({})),
-        body.get("tools").cloned().unwrap_or_else(|| json!([])),
-        body["revision_mode"].as_bool().unwrap_or(false),
-    )?;
-    let tools = state.tools.functions(&session_id);
-    state.tools.end_task_session(&session_id);
+    state
+        .mcp
+        .begin_task_session(
+            &session_id,
+            "",
+            body.get("tool_scope").cloned().unwrap_or_else(|| json!({})),
+            body["revision_mode"].as_bool().unwrap_or(false),
+        )
+        .await?;
+    let tools = state.mcp.functions(&session_id);
+    state.mcp.end_task_session(&session_id);
     let messages = token_count_messages(build_messages(&body), &tools);
     Ok(Json(
         state
@@ -420,5 +440,12 @@ mod tests {
         assert_eq!(remaining_completion_budget(128, 4096, 100).unwrap(), 128);
         assert!(remaining_completion_budget(128, 4096, 4096).is_err());
         assert!(remaining_completion_budget(128, 4096, 4097).is_err());
+    }
+
+    #[test]
+    fn generation_rejects_custom_tool_definitions_and_pack_scopes() {
+        assert!(validate_request(&json!({"model":"model","prompt":"hi","tools":[]})).is_err());
+        assert!(validate_request(&json!({"model":"model","prompt":"hi","tool_scope":{"enabledPackIds":["calculator"]}})).is_err());
+        assert!(validate_request(&json!({"model":"model","prompt":"hi","tool_scope":{"useDefaultTools":false,"tools":[],"servers":[]}})).is_ok());
     }
 }

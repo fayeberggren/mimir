@@ -4,7 +4,7 @@ A highly personal web interface to give me the information and tools I need all 
 ## Features
 - Password-gated local web UI with encrypted stored chat data and bearer-authenticated APIs
 - AI chat harness with threaded chats, background task streaming, exact context metering, inline tool-call rendering, settings, themes, and model management
-- Supports LM Studio, built-in `llama-server` backends from llama.cpp, HuggingFace GGUF downloads, and a schema-first tool system with pack discovery, approvals, MCP bridging, and bundled calculator, web-search, file-reading, filesystem, sandboxed CLI, weather, and assistant-workspace packs
+- Supports LM Studio, built-in `llama-server` backends from llama.cpp, HuggingFace GGUF downloads, and MCP tools with approval prompts and built-in calculator, web search, file reading, filesystem, sandboxed CLI, weather, network testing, system inspection, and chat workspace capabilities
 - Detailed shipped feature breakdown: [docs/features.md](docs/features.md)
 - Planned work: [docs/roadmap.md](docs/roadmap.md)
 
@@ -59,7 +59,7 @@ cargo build --locked --release --package mimir
 cargo test --locked --package mimir
 ```
 
-The frontend and bundled tool packs are embedded in the binary, so rebuild after changing those files. Linux is the tested platform. Windows, macOS, and cross-compilation are not validated by this build flow.
+The frontend and built-in MCP tool definitions are embedded in the binary, so rebuild after changing those files. Linux is the tested platform. Windows, macOS, and cross-compilation are not validated by this build flow.
 
 ### Upgrade an existing installation
 
@@ -83,28 +83,29 @@ The app creates runtime state in `data/` next to the binary on first start. Set 
 
 - `data/settings.json`
 - `data/mcp.json`
-- `data/tooling.json`
 - `data/chats/`, `data/models/`, `data/libs/`, `data/logs/`, `data/build-cache/`, `data/web-search/`, and `data/assistant-workspace/`
-- `toolpacks/` for system packs and `data/toolpacks/` for user packs
 
-Fresh installs bundle system `calculator`, `websearch`, `file_reader`, `filesystem`, `cli`, `weather`, `local_ecosystem`, and `assistant_workspace` packs in `toolpacks/`, alongside the synthetic internal control-plane pack used for deferred tool discovery and schema loading.
-Bundled source packs live under `backend/toolpacks/`, are embedded into the backend binary at build time, and are synced into runtime `toolpacks/` on startup.
+The built-in MCP server ships inside Mimir. It needs no external server configuration. Additional servers use the standard `mcpServers` object in `data/mcp.json`, with either `command`, `args`, and optional `env`, or `url` and optional `headers`. External servers are opt-in per chat. `builtin` is reserved for the bundled server.
+
+Mimir uses the [MCP 2026-07-28 specification](https://modelcontextprotocol.io/specification/2026-07-28) and the official stable Rust SDK 3.5.0. The published SDK is vendored with two tested HTTP header fixes; [its patch record](third-party/rmcp/MIMIR-PATCH.md) documents the source, checksum, license, and removal criteria. Servers must support this protocol revision and `server/discover`. Tool discovery and execution use `tools/list` and `tools/call`; custom pack manifests, executor configuration, catalog search, and schema-loading commands have been removed.
+
+Existing built-in pack selections convert to individual MCP tool selections. Existing external pack selections convert to their configured MCP server identity, including temporarily unavailable servers. Ambiguous or removed custom selections produce a migration warning. Replace custom packs with MCP servers. Historical chat events and existing data directories remain intact; old `tooling.json` and `toolpacks/` files are no longer loaded or created. Converted chat selections persist on the next normal save. The old default system prompt migrates; custom prompts remain yours.
 
 Protected `/api/*` requests require a frontend origin matching the port selected at startup, using `127.0.0.1`, `localhost`, or the configured listen host. Browser requests to `/mcp` follow the same origin policy; native MCP clients may omit `Origin` and still require bearer authentication. `/health` remains public for startup and smoke checks. Changing the listen host or port takes effect after a restart.
 
-The bundled `websearch` pack stores its crawl/index state under `data/web-search/` and exposes:
+The built-in MCP web-search tools store their crawl/index state under `data/web-search/` and expose:
 - `search_web` for BM25-ranked local web search with snippets and site filters
 - `open_result` for opening stored cleaned page text by `doc_id`
 - `fetch_url` for robots-aware fetching, indexing, canonicalisation, and deduplication
 - `related_results` for graph- and host-based neighbors
 - `search_status` for index, queue, and worker health
 
-The bundled `file_reader` pack exposes a `read_file` tool for reading bounded exact-text slices from local text files by path, including document versions, EOL state, and compact line metadata for targeted follow-up edits.
-The bundled `filesystem` pack exposes tools for listing directories, rendering bounded directory trees, inspecting/changing the AI tool working directory, and checkpointed file editing with version-guarded range, line, and whole-file operations. New tool sessions start in the configured default AI working directory, which defaults to the user's home directory.
-The bundled `cli` pack exposes a sandboxed `run_command` tool rooted at the active AI working directory, with automatic approval prompts for touchy commands such as `rm`, output redirects, metadata changes, destructive git operations, and network-enabled runs.
-The bundled `assistant_workspace` pack stores per-chat assistant notes and TODO lists under `data/assistant-workspace/`; it exposes `chat_notes` for durable notes and quick `set_plan` planning, plus `todo_list` for chat-scoped task tracking.
+The built-in MCP server exposes a `read_file` tool for reading bounded exact-text slices from local text files by path, including document versions, EOL state, and compact line metadata for targeted follow-up edits.
+The built-in MCP server also exposes tools for listing directories, rendering bounded directory trees, inspecting/changing the AI tool working directory, and checkpointed file editing with version-guarded range, line, and whole-file operations. New tool sessions start in the configured default AI working directory, which defaults to the user's home directory.
+The built-in MCP server includes a sandboxed `run_command` tool rooted at the active AI working directory, with automatic approval prompts for touchy commands such as `rm`, output redirects, metadata changes, destructive git operations, and network-enabled runs.
+The chat workspace tools store per-chat assistant notes and TODO lists under `data/assistant-workspace/`; it exposes `chat_notes` for durable notes and quick `set_plan` planning, plus `todo_list` for chat-scoped task tracking.
 
-The backend watches `settings.json`, `mcp.json`, `tooling.json`, and tool-pack manifests for changes. The Settings page also polls for external `settings.json` edits so updates show up without restarting the server.
+The backend watches `settings.json` and `mcp.json` for changes. The Settings page also polls for external `settings.json` edits so updates show up without restarting the server.
 
 Representative `data/settings.json` keys:
 
@@ -115,7 +116,7 @@ Representative `data/settings.json` keys:
     "host": "0.0.0.0",
     "port": 8080,
     "lmStudioUrl": "http://localhost:1234",
-    "systemPrompt": "You are in an advanced AI harness with access to a deferred internal tool system.",
+    "systemPrompt": "You are an AI assistant with access to MCP tools.",
     "temperature": 0.7,
     "logprobHighlightLow": true,
     "messageTimestamps24Hour": true,
@@ -188,13 +189,7 @@ Unless noted otherwise, protected `/api/*` routes and `/mcp` require `Authorizat
 - `POST /api/app/backend/stop` - Stop the entire backend process after the current response completes
 
 **Tools / Harness**
-- `GET /api/tools/catalog` - Search the tool catalog for in-scope tool descriptors (`query`, `limit`, `enabled_pack_ids`)
-- `GET /api/tools/packs` - List discovered/synthetic tool packs plus executor/sandbox health
-- `POST /api/tools/reload` - Reload tool packs after on-disk config changes
-- `GET /api/tools/approvals` - List tool approvals (`task_id` optional)
-- `POST /api/tools/approvals/:id/approve` - Approve a pending tool action
-- `POST /api/tools/approvals/:id/deny` - Deny a pending tool action
-- `POST /api/tools/file-edits/rollback` - Restore a filesystem tool edit from a checkpoint descriptor
+
 
 **llama.cpp Management**
 - `GET /api/llamacpp/backend` - Get backend info (available, hardware, active, suggestions)
@@ -217,9 +212,25 @@ Unless noted otherwise, protected `/api/*` routes and `/mcp` require `Authorizat
 - `POST /api/huggingface/install-tokenizer` - Install tokenizer files into an existing model directory
 
 **MCP (Model Context Protocol)**
-- `GET /api/mcp/tools` - List aggregated tools from all live MCP servers
-- `POST /api/mcp/reload` - Reload `data/mcp.json` configuration
-- `POST /mcp` - MCP 2026-07-28 Streamable HTTP endpoint
+- `GET /api/mcp/servers` - List built-in and configured servers, availability, standard tool descriptors, and default tool names
+- `GET /api/mcp/config` and `PUT /api/mcp/config` - Read or replace external server configuration
+- `POST /api/mcp/reload` - Reload configured servers and return their current status
+- `POST /api/mcp/call` - Make an explicit MCP tool call, returning the standard complete or input-required result
+- `GET /api/mcp/approvals` - List pending and resolved form elicitation requests for generation tasks
+- `POST /api/mcp/approvals/:id/approve` and `POST /api/mcp/approvals/:id/deny` - Resolve a task's elicitation request
+- `POST /mcp` - Authenticated MCP 2026-07-28 Streamable HTTP endpoint for all built-in tools
+
+Generation requests carry `tool_scope` as `{ "useDefaultTools": true, "tools": [], "servers": [] }`. Defaults, explicit `{ "server": "builtin", "name": "calculate" }` selections, and selected server IDs are combined. Set `useDefaultTools` to `false` and both arrays empty to disable ordinary tools. Revision mode also exposes its six draft tools. Every selected schema is available before the model starts; external servers can expose tools with the same original name without colliding in model history.
+
+File writes, rollback, configuration changes, and risky CLI calls request approval through MCP form elicitation. The client returns `inputResponses` and the server-issued `requestState`; denied, stale, cancelled, or replayed continuations cannot authorize an effect. The CLI retains Bubblewrap isolation, output and time bounds, and explicit network permission. Checkpoint rollback uses the built-in `rollback_file_edit` MCP tool.
+
+To use the bundled tools from another MCP client over stdio:
+
+```bash
+MIMIR_DATA_DIR=/absolute/path/to/mcp-data ./target/release/mimir mcp-server
+```
+
+Configure your client to launch that command with the `mcp-server` argument and the same environment variable. Stdio carries only MCP messages on stdout; logs go to stderr. This mode runs the tools without starting the web UI or inference server. Its tools use the configured working directory. External calls use a durable workspace named `mcp` for notes and TODOs. Mimir generation keeps each chat's workspace and draft isolated through private request metadata. Native HTTP clients authenticate with a panel bearer token. Clients must handle MCP form elicitation to approve protected operations.
 
 ## Attribution
 

@@ -61,7 +61,7 @@
                         <button
                             type="button"
                             class="chat-dropdown-toggle chat-dropdown-icon-only"
-                            aria-haspopup="menu"
+                            aria-controls="chat-tools-menu"
                             aria-expanded="false"
                             aria-label="Tools"
                             title="Tools"
@@ -99,9 +99,11 @@
 
                         <div
                             class="chat-dropdown-menu chat-tools-menu"
-                            role="menu"
+                            id="chat-tools-menu"
+                            role="group"
+                            aria-label="Tools for the next message"
                         >
-                            <div class="chat-tool-empty">Loading tool packs…</div>
+                            <div class="chat-tool-empty">Loading MCP tools…</div>
                         </div>
                     </div>
 

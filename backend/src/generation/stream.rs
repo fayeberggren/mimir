@@ -86,11 +86,23 @@ fn cancelled_tool_event(mut call: Value) -> Value {
     call["status"] = json!("cancelled");
     call["error"] = json!("Tool execution cancelled");
     call["modelOutput"] = call["error"].clone();
-    if call["approval"]["status"] == "pending" {
-        call["approval"]["status"] = json!("cancelled");
-        call["approval"]["resolvedAt"] = json!(now_ms());
+    let resolved_at = now_ms();
+    if let Some(approval) = call.get_mut("approval") {
+        cancel_pending_approval(approval, resolved_at);
+    }
+    if let Some(elicitations) = call.get_mut("elicitations").and_then(Value::as_array_mut) {
+        for elicitation in elicitations {
+            cancel_pending_approval(elicitation, resolved_at);
+        }
     }
     json!({"type": "tool_event", "event": "cancelled", "tool_call": call})
+}
+
+fn cancel_pending_approval(approval: &mut Value, resolved_at: i64) {
+    if approval["status"] == "pending" {
+        approval["status"] = json!("cancelled");
+        approval["resolvedAt"] = json!(resolved_at);
+    }
 }
 
 pub(super) async fn generate(
@@ -107,7 +119,7 @@ pub(super) async fn generate(
         if task.cancel.is_cancelled() {
             bail!("Generation cancelled");
         }
-        let tools = state.tools.functions(&task.id);
+        let tools = state.mcp.functions(&task.id);
         let has_tools = tools.as_array().is_some_and(|tools| !tools.is_empty());
         let mut round_max_tokens = max_tokens;
         if let Some(context) = task.request["context_window"]
@@ -224,17 +236,15 @@ pub(super) async fn generate(
             }
             let model_output = match tool_arguments(&call.arguments) {
                 Ok(args) => {
-                    let mut events = state.tools.subscribe(&task.id)?;
+                    let mut events = state.mcp.subscribe(&task.id)?;
                     let mut terminal_seen = false;
                     let mut latest_call = json!({"id": call.id, "name": call.name, "input": args, "status": "queued"});
-                    let execution = state
-                        .tools
-                        .execute_call(&task.id, &call.name, &call.id, args);
+                    let execution = state.mcp.execute_call(&task.id, &call.name, &call.id, args);
                     tokio::pin!(execution);
                     let result = loop {
                         tokio::select! {
                             _ = task.cancel.cancelled() => {
-                                state.tools.cancel_task(&task.id);
+                                state.mcp.cancel_task(&task.id);
                                 while let Ok(event) = events.try_recv() {
                                     forward_tool_event(task, event, phase, &mut latest_call, &mut terminal_seen);
                                 }
@@ -334,6 +344,12 @@ mod tests {
         );
         assert_eq!(event["tool_call"]["status"], "cancelled");
         assert_eq!(event["tool_call"]["approval"]["status"], "cancelled");
+        let approved = json!({"id":"first","status":"approved","resolvedAt":123});
+        let event = cancelled_tool_event(
+            json!({"id":"call","name":"edit","status":"waiting_approval","elicitations":[approved,{"id":"second","status":"pending"}]}),
+        );
+        assert_eq!(event["tool_call"]["elicitations"][0], approved);
+        assert_eq!(event["tool_call"]["elicitations"][1]["status"], "cancelled");
         for status in ["approved", "denied", "cancelled"] {
             let approval = json!({"id": "approval", "status": status, "resolvedAt": 123});
             let event = cancelled_tool_event(

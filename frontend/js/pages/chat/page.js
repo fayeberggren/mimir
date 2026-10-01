@@ -40,13 +40,15 @@ import {
 	cancelTask,
 	generateAiTitle,
 	generateResearchPlan,
-	approveToolApproval,
-	denyToolApproval,
-	rollbackFileEdit,
+	approveMcpApproval,
+	denyMcpApproval,
 	countChatTokens,
 } from '../../core/http.js';
 import * as SettingsStore from '../../services/settings.js';
-import { initDropdowns, initTools, loadAndPopulateModels, selectModelForCurrentChat } from './model-picker.js';
+import { initDropdowns, loadAndPopulateModels, selectModelForCurrentChat } from './model-picker.js';
+import { initTools } from './tool-picker.js';
+import { DEFAULT_TOOL_SCOPE, hasSelectedTools, normalizeToolScope as normalizeContextToolScope } from '../../services/mcp.js';
+import { buildElicitationForm, completeMcpCall, isApprovalSchema, requestMcpInput } from '../../services/mcp-elicitation.js';
 import { initUpload, initAutoResize } from './composer.js';
 import { buildNodeTextForHistory, buildApiMessages, buildApiMessagesFromNodes, buildConversationHistory, parseStreamReasoning } from './payloads.js';
 import { buildPartsWithUpdatedText, getNodeRawTextContent, getNodeTextContent } from './message-parts.js';
@@ -575,19 +577,10 @@ function buildResearchSystemPrompt(basePrompt, researchPart) {
 	return basePrompt ? `${basePrompt}\n\n${researchPrompt}` : researchPrompt;
 }
 
-function normalizeContextToolScope(toolScope) {
-	return {
-		useDefaultPacks: toolScope?.useDefaultPacks === true,
-		enabledPackIds: Array.isArray(toolScope?.enabledPackIds)
-			? [...new Set(toolScope.enabledPackIds.filter(Boolean).map(String))]
-			: [],
-	};
-}
-
 function getActiveToolScope(chatId) {
 	return chatId
 		? getChatToolScope(chatId)
-		: (getLastSelectedToolScope() || { useDefaultPacks: true, enabledPackIds: [] });
+		: (getLastSelectedToolScope() || DEFAULT_TOOL_SCOPE);
 }
 
 function markGraphForReplacement(graph) {
@@ -595,10 +588,7 @@ function markGraphForReplacement(graph) {
 }
 
 function hasToolContextForCount(toolScope, revisionMode = false) {
-	const normalized = normalizeContextToolScope(toolScope);
-	return revisionMode === true ||
-		normalized.useDefaultPacks === true ||
-		normalized.enabledPackIds.length > 0;
+	return revisionMode === true || hasSelectedTools(toolScope);
 }
 
 function buildContextCountCacheKey({ model, messages, systemPrompt, toolScope = null, revisionMode = false }) {
@@ -872,7 +862,7 @@ export function loadCurrentChat(setActiveCallback) {
 		if (empty) empty.hidden = hasMessages;
 		if (chat) renderThread(messages, chat, { editingNodeId: null, editingDraft: '' }, SettingsStore.get());
 		else messages.querySelectorAll('.chat-message-group, .chat-message, .chat-typing').forEach((el) => el.remove());
-		document.querySelector('.chat-page')?._syncToolPackPicker?.();
+		document.querySelector('.chat-page')?._syncToolPicker?.();
 		renderChatList();
 		setActiveCallback?.();
 	})().catch((err) => {
@@ -907,11 +897,13 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 	const approvalPanel = root.querySelector('#toolApprovalPanel');
 	let pendingApprovals = [];
 	const resolvingApprovalIds = new Set();
+	const approvalForms = new Map();
+	const approvalErrors = new Map();
 
 	const formatToolApprovalName = (approval) => String(
 		approval?.title ||
-		approval?.name ||
 		approval?.toolName ||
+		approval?.name ||
 		approval?.canonicalId ||
 		'Tool'
 	).replace(/__/g, ' › ').replace(/_/g, ' ');
@@ -937,11 +929,12 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 			seen.add(approvalId);
 			approvals.push({
 				id: approvalId,
-				title: toolCall.title || approval.title || toolCall.name || approval.toolName || '',
+				title: toolCall.title || approval.title || toolCall.toolName || approval.toolName || toolCall.name || '',
 				name: toolCall.name || approval.toolName || '',
-				canonicalId: toolCall.canonicalId || approval.canonicalToolId || '',
-				executor: toolCall.executor || approval.executor || '',
-				riskTier: toolCall.riskTier || approval.riskTier || '',
+				serverId: toolCall.serverId || approval.serverId || '',
+				toolName: toolCall.toolName || approval.toolName || '',
+				message: approval.message || '',
+				requestedSchema: approval.requestedSchema,
 				status: toolCall.status || 'waiting_approval',
 				input: toolCall.input ?? toolCall.arguments ?? approval.input ?? {},
 			});
@@ -951,6 +944,7 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 
 	const renderApprovalPanel = () => {
 		if (!approvalPanel) return;
+		const focusedField = approvalPanel.contains(document.activeElement) ? document.activeElement : null;
 		approvalPanel.innerHTML = '';
 		if (pendingApprovals.length === 0) {
 			approvalPanel.hidden = true;
@@ -959,6 +953,13 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 
 		approvalPanel.hidden = false;
 		for (const approval of pendingApprovals) {
+			const simpleApproval = isApprovalSchema(approval.requestedSchema);
+			const signature = JSON.stringify(approval.requestedSchema);
+			if (!simpleApproval && approvalForms.get(approval.id)?.signature !== signature) {
+				try { approvalForms.set(approval.id, { signature, ...buildElicitationForm(approval.requestedSchema) }); }
+				catch (error) { approvalForms.set(approval.id, { signature, error: error.message }); }
+			}
+			const fields = simpleApproval ? null : approvalForms.get(approval.id);
 			const card = document.createElement('div');
 			card.className = 'tool-approval-card';
 
@@ -970,7 +971,7 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 
 			const label = document.createElement('div');
 			label.className = 'tool-approval-label';
-			label.textContent = 'Tool approval';
+			label.textContent = simpleApproval ? 'Tool approval' : 'Information requested';
 
 			const name = document.createElement('div');
 			name.className = 'tool-approval-name';
@@ -980,9 +981,7 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 			meta.className = 'tool-approval-meta';
 			const metaBits = [
 				approval.status ? String(approval.status).replace(/_/g, ' ') : '',
-				approval.executor || '',
-				approval.riskTier || '',
-				approval.canonicalId || '',
+				approval.serverId || '',
 			].filter(Boolean);
 			meta.textContent = metaBits.join(' • ');
 			titleWrap.append(label, name, meta);
@@ -995,18 +994,25 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 			approveBtn.className = 'btn btn-primary';
 			approveBtn.dataset.approvalAction = 'approve';
 			approveBtn.dataset.approvalId = approval.id;
-			approveBtn.textContent = resolvingApprovalIds.has(approval.id) ? 'Approving...' : 'Approve';
-			approveBtn.disabled = resolvingApprovalIds.has(approval.id);
+			approveBtn.textContent = resolvingApprovalIds.has(approval.id) ? 'Submitting...' : simpleApproval ? 'Approve' : 'Submit';
+			approveBtn.disabled = resolvingApprovalIds.has(approval.id) || Boolean(fields?.error);
 
 			const denyBtn = document.createElement('button');
 			denyBtn.type = 'button';
 			denyBtn.className = 'btn';
 			denyBtn.dataset.approvalAction = 'deny';
 			denyBtn.dataset.approvalId = approval.id;
-			denyBtn.textContent = resolvingApprovalIds.has(approval.id) ? 'Resolving...' : 'Deny';
+			denyBtn.textContent = resolvingApprovalIds.has(approval.id) ? 'Resolving...' : 'Decline';
 			denyBtn.disabled = resolvingApprovalIds.has(approval.id);
 
-			actions.append(approveBtn, denyBtn);
+			const cancelBtn = document.createElement('button');
+			cancelBtn.type = 'button';
+			cancelBtn.className = 'btn';
+			cancelBtn.dataset.approvalAction = 'cancel';
+			cancelBtn.dataset.approvalId = approval.id;
+			cancelBtn.textContent = 'Cancel generation';
+			cancelBtn.disabled = resolvingApprovalIds.has(approval.id);
+			actions.append(approveBtn, denyBtn, cancelBtn);
 			header.append(titleWrap, actions);
 
 			const details = document.createElement('details');
@@ -1019,13 +1025,39 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 			args.textContent = formatApprovalInput(approval);
 			details.append(summary, args);
 
-			card.append(header, details);
+			card.appendChild(header);
+			if (approval.message) {
+				const message = document.createElement('p');
+				message.textContent = approval.message;
+				card.appendChild(message);
+			}
+			if (fields?.form) {
+				for (const input of fields.form.querySelectorAll('input, select')) input.disabled = resolvingApprovalIds.has(approval.id);
+				fields.form.onsubmit = (event) => { event.preventDefault(); handleApprovalAction(approveBtn); };
+				card.appendChild(fields.form);
+			}
+			const error = approvalErrors.get(approval.id) || fields?.error;
+			if (error) {
+				const status = document.createElement('p');
+				status.className = 'mcp-elicitation-status';
+				status.setAttribute('role', 'status');
+				status.textContent = error;
+				card.appendChild(status);
+			}
+			card.appendChild(details);
 			approvalPanel.appendChild(card);
 		}
+		if (focusedField?.isConnected && !focusedField.disabled) focusedField.focus({ preventScroll: true });
 	};
 
 	const updateApprovalPanelFromToolCalls = (toolCalls = []) => {
 		pendingApprovals = extractPendingApprovals(toolCalls);
+		for (const id of approvalForms.keys()) {
+			if (!pendingApprovals.some((approval) => approval.id === id)) approvalForms.delete(id);
+		}
+		for (const id of approvalErrors.keys()) {
+			if (!pendingApprovals.some((approval) => approval.id === id)) approvalErrors.delete(id);
+		}
 		for (const id of [...resolvingApprovalIds]) {
 			if (!pendingApprovals.some((approval) => approval.id === id)) {
 				resolvingApprovalIds.delete(id);
@@ -1037,6 +1069,8 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 	const clearApprovalPanel = () => {
 		pendingApprovals = [];
 		resolvingApprovalIds.clear();
+		approvalForms.clear();
+		approvalErrors.clear();
 		renderApprovalPanel();
 	};
 
@@ -1044,16 +1078,27 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 		const approvalId = button?.dataset?.approvalId;
 		const action = button?.dataset?.approvalAction;
 		if (!approvalId || !action || resolvingApprovalIds.has(approvalId)) return;
+		let content;
+		if (action === 'approve') {
+			try {
+				const approval = pendingApprovals.find((candidate) => candidate.id === approvalId);
+				content = isApprovalSchema(approval?.requestedSchema) ? { approved: true } : approvalForms.get(approvalId).read();
+			} catch (error) { approvalErrors.set(approvalId, error.message); renderApprovalPanel(); return; }
+		}
+		approvalErrors.delete(approvalId);
 		resolvingApprovalIds.add(approvalId);
 		renderApprovalPanel();
 
 		try {
-			if (action === 'approve') await approveToolApproval(approvalId);
-			else await denyToolApproval(approvalId);
+			if (action === 'approve') await approveMcpApproval(approvalId, content, '', { signal });
+			else if (action === 'deny') await denyMcpApproval(approvalId, '', { signal });
+			else if (!await requestTaskCancellation({ abortStream: false, discardPartial: false })) throw new Error('Could not cancel generation.');
 			pendingApprovals = pendingApprovals.filter((approval) => approval.id !== approvalId);
 			renderApprovalPanel();
 		} catch (err) {
+			if (signal.aborted) return;
 			console.error('[ChatPage] Tool approval action failed:', err);
+			approvalErrors.set(approvalId, err.message);
 			resolvingApprovalIds.delete(approvalId);
 			renderApprovalPanel();
 		}
@@ -1140,11 +1185,9 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 
 		try {
 			for (const rollback of [...rollbacks].reverse()) {
-				await rollbackFileEdit({
-					checkpoint_id: rollback.checkpointId,
-					workspace_directory: rollback.workspaceDirectory,
-					path: rollback.path,
-				});
+				await completeMcpCall({ server: 'builtin', name: 'rollback_file_edit', arguments: {
+					checkpoint_id: rollback.checkpointId, workspace_directory: rollback.workspaceDirectory, path: rollback.path,
+				} }, (params, server) => requestMcpInput(params, server, { signal }), { signal });
 			}
 
 			node.fileEditsRolledBackAt = Date.now();
@@ -1820,7 +1863,8 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 		console.error('Failed to populate models:', err);
 	});
 	initDropdowns(root, signal);
-	initTools(root, signal);
+	await initTools(root, signal);
+	if (signal.aborted) return;
 	initUpload(root, input, attachmentManager, signal);
 	const researchToggle = root.querySelector('#chatResearchToggle');
 	const syncResearchComposerState = () => {
@@ -1881,14 +1925,14 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 		if (!chat || !isChatLoaded(chat)) {
 			messages.querySelectorAll('.chat-message-group, .chat-message, .chat-typing').forEach(el => el.remove());
 			if (empty) empty.hidden = false;
-			root._syncToolPackPicker?.();
+			root._syncToolPicker?.();
 			updateLiveContext(0);
 			scheduleMessageNudgePlacementRefresh();
 			return;
 		}
 		renderThread(messages, chat, { editingNodeId: uiState.editingNodeId, editingDraft: uiState.editingDraft }, SettingsStore.get());
 		if (empty) empty.hidden = computeThreadNodeIds(ensureGraph(chat)).length > 0;
-		root._syncToolPackPicker?.();
+		root._syncToolPicker?.();
 		updateLiveContext(0);
 		scheduleMessageNudgePlacementRefresh();
 	};
@@ -2172,8 +2216,7 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 			maxTokens = Math.max(maxTokens, RESEARCH_MAX_TOKENS);
 		}
 		const revisionMode = settings?.chatResponseMode === 'live';
-		const hasActiveToolPacks = toolScope.useDefaultPacks === true ||
-			(Array.isArray(toolScope?.enabledPackIds) && toolScope.enabledPackIds.length > 0);
+		const hasActiveTools = hasSelectedTools(toolScope);
 
 		try {
 			const countResult = await fetchExactContextCount({
@@ -2252,7 +2295,7 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 			task_id: taskId,
 			model, prompt: conversationHistory, max_tokens: maxTokens,
 			system_prompt: systemPrompt, temperature, context_window: contextLimit,
-			logprobs: !hasActiveToolPacks && !revisionMode,
+			logprobs: !hasActiveTools && !revisionMode,
 			revision_mode: revisionMode,
 			chat_id: activeChatId,
 			parent_user_node_id: parentUserNodeId || '',

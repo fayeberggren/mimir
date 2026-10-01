@@ -30,11 +30,11 @@
 #### Planned Features
 ##### Tooling / Harness
 - [x] Schema-first native tool calling with strict argument validation
-- [x] Deferred tool discovery via namespaces, MCP servers, or tool search instead of exposing every tool up front
+- [x] MCP server discovery and per-chat server/tool selection
 - [x] Sandboxed programmatic execution as a secondary worker for long, repetitive, or data-heavy jobs
 - [x] Human approval gates for destructive or touchy actions
 - [ ] Tool telemetry and evals for wrong-tool rate, invalid-argument rate, unnecessary-tool rate, latency, token cost, and recovery after errors
-- [x] Custom tools support via the same discovery layer
+- [x] External tools through standard MCP servers
 - [x] Render tool calls inline in the transcript instead of pinning them at the top
   - [x] Allow inlining inside of reasoning
 - [x] Tool picker UI that reflects discovery/namespaces instead of a flat dropdown

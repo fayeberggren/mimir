@@ -156,9 +156,16 @@ pub(super) fn parse_output(chunks: &[String]) -> Value {
                     apply_phase_output(&mut trace, &event);
                     continue;
                 }
+                "revision_event" => {
+                    apply_draft_output(&mut trace, &event["output"]);
+                    continue;
+                }
                 "tool_event" | "tool_execution" => {
                     let call = &event["tool_call"];
-                    if str_field(call, "packId") == "draft_editor"
+                    if (call["serverId"] == "builtin"
+                        && crate::mcp::builtin::schema::DRAFT_TOOL_NAMES
+                            .contains(&str_field(call, "toolName")))
+                        || str_field(call, "packId") == "draft_editor"
                         || str_field(call, "name").starts_with("draft_editor__")
                         || str_field(call, "canonicalId").starts_with("draft_editor/")
                     {
@@ -400,9 +407,9 @@ mod tests {
     fn revision_trace_keeps_phase_output_and_final_content() {
         let chunks = [
             json!({"type": "revision_model_output", "phase_id": "draft", "stage": "draft", "label": "First draft", "delta": "early", "timestamp": 1}),
-            json!({"type": "tool_event", "tool_call": {"packId": "draft_editor", "output": {
+            json!({"type": "revision_event", "output": {
                 "operation": "commit_final", "event_id": "commit", "content": "final", "stage": "commit", "final": true, "timestamp": 2,
-            }}}),
+            }}),
         ].map(|event| format!("data: {event}\n\n"));
         let output = parse_output(&chunks);
         assert_eq!(output["content"], "final");
@@ -412,5 +419,23 @@ mod tests {
         );
         assert_eq!(output["revisionTrace"]["committed"], true);
         assert!(output["toolCalls"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn actual_mcp_draft_events_and_historical_traces_replay_the_same_content() {
+        let result =
+            json!({"operation":"commit_final","content":"final","final":true,"timestamp":2});
+        for call in [
+            json!({"serverId":"builtin","toolName":"commit_final","name":"builtin__commit_final","output":result}),
+            json!({"packId":"draft_editor","name":"draft_editor__commit_final","output":result}),
+        ] {
+            let output = parse_output(&[format!(
+                "data: {}\n\n",
+                json!({"type":"tool_event","tool_call":call})
+            )]);
+            assert_eq!(output["content"], "final");
+            assert_eq!(output["revisionTrace"]["committed"], true);
+            assert!(output["toolCalls"].as_array().unwrap().is_empty());
+        }
     }
 }

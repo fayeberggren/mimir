@@ -1,423 +1,296 @@
-use super::protocol::{
-    PROTOCOL_VERSION, client_meta, custom_headers, encode_header, header_bindings,
+use super::{
+    protocol::{latest_only, validate_config},
+    transport::{BoundedHttpClient, MAX_MESSAGE_BYTES, OwnedStdio},
 };
 use anyhow::{Context, Result, bail};
+use rmcp::{
+    ClientLifecycleMode, Peer, RoleClient,
+    model::{
+        CallToolRequest, CallToolRequestParams, CallToolResponse, ClientCapabilities, ClientConfig,
+        ClientRequest, ElicitationCapability, FormElicitationCapability, Implementation,
+        ListToolsRequest, PaginatedRequestParams, ServerResult, Tool,
+    },
+    service::{PeerRequestOptions, RunningService, serve_client_with_lifecycle_and_ct},
+    transport::{
+        StreamableHttpClientTransport, Transport,
+        streamable_http_client::StreamableHttpClientTransportConfig,
+    },
+};
 use serde_json::{Value, json};
-#[cfg(unix)]
-use std::os::unix::process::CommandExt;
 use std::{
-    collections::HashSet,
-    process::Stdio,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    collections::{HashMap, HashSet},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
-    sync::{Mutex, RwLock},
-};
-use tokio_util::sync::CancellationToken;
+use tokio::sync::{Mutex, RwLock};
+use tokio_util::sync::{CancellationToken, DropGuard};
 
-struct StdioTransport {
-    child: Child,
-    input: ChildStdin,
-    output: BufReader<ChildStdout>,
-    #[cfg(unix)]
-    process_group: Option<i32>,
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+const BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_TOOLS: usize = 10_000;
+
+struct RequestCancellation {
+    peer: Peer<RoleClient>,
+    id: rmcp::model::RequestId,
+    armed: bool,
 }
 
-impl Drop for StdioTransport {
+impl Drop for RequestCancellation {
     fn drop(&mut self) {
-        // Initialization can be dropped by a caller's timeout before async stop runs.
-        #[cfg(unix)]
-        if let Some(group) = self.process_group.take() {
-            let _ = nix::sys::signal::killpg(
-                nix::unistd::Pid::from_raw(group),
-                nix::sys::signal::Signal::SIGKILL,
-            );
+        if self.armed
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            let peer = self.peer.clone();
+            let id = self.id.clone();
+            runtime.spawn(async move {
+                let params = rmcp::model::CancelledNotificationParam::new(
+                    Some(id),
+                    Some("Mimir request dropped".into()),
+                );
+                let _ = tokio::time::timeout(Duration::from_secs(2), peer.notify_cancelled(params))
+                    .await;
+            });
         }
     }
 }
-enum Transport {
-    Http {
-        url: String,
-        headers: Vec<(String, String)>,
-    },
-    Stdio(Box<Mutex<StdioTransport>>),
-}
-pub(super) struct Client {
-    pub(super) name: String,
-    pub(super) config: Value,
-    transport: Transport,
-    pub(super) tools: RwLock<Vec<Value>>,
-    http: reqwest::Client,
-    next_id: AtomicU64,
-    pub(super) closed: AtomicBool,
-    pub(super) shutdown: CancellationToken,
+
+pub struct Client {
+    peer: Peer<RoleClient>,
+    service: Mutex<Option<RunningService<RoleClient, ClientConfig>>>,
+    tools: RwLock<Vec<Tool>>,
+    shutdown: CancellationToken,
+    _cancel_on_drop: DropGuard,
+    closed: AtomicBool,
 }
 
 impl Client {
-    pub(super) async fn new(
-        name: String,
-        config: Value,
-        shutdown: CancellationToken,
-    ) -> Result<Self> {
-        if shutdown.is_cancelled() {
-            bail!("Application is closing");
-        }
-        let transport = if let Some(program) = config["command"].as_str() {
-            let mut command = Command::new(program);
-            if let Some(args) = config["args"].as_array() {
-                for arg in args {
-                    command.arg(
-                        arg.as_str()
-                            .context("MCP command arguments must be strings")?,
-                    );
-                }
-            }
-            if let Some(env) = config["env"].as_object() {
-                for (key, value) in env {
-                    command.env(
-                        key,
-                        value
-                            .as_str()
-                            .context("MCP environment values must be strings")?,
-                    );
-                }
-            }
-            command
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::inherit())
-                .kill_on_drop(true);
-            #[cfg(unix)]
-            command.as_std_mut().process_group(0);
-            let mut child = command.spawn()?;
-            #[cfg(unix)]
-            let process_group = child.id().map(|pid| pid as i32);
-            let input = child.stdin.take().context("Missing MCP child input")?;
-            let output = BufReader::new(child.stdout.take().context("Missing MCP child output")?);
-            Transport::Stdio(Box::new(Mutex::new(StdioTransport {
-                child,
-                input,
-                output,
-                #[cfg(unix)]
-                process_group,
-            })))
+    pub async fn new(config: &Value, shutdown: CancellationToken) -> Result<Self> {
+        validate_config(&json!({"mcpServers":{"external":config}}))?;
+        let shutdown = shutdown.child_token();
+        let guard = shutdown.clone().drop_guard();
+        let result = if config.get("command").is_some() {
+            Self::connect(OwnedStdio::spawn(config)?, shutdown.clone()).await
         } else {
-            let url = config["url"]
-                .as_str()
-                .context("MCP server needs command or URL")?
-                .to_string();
-            let parsed = reqwest::Url::parse(&url)?;
-            if !matches!(parsed.scheme(), "http" | "https") {
-                bail!("MCP URL must use HTTP or HTTPS");
-            }
-            let mut headers = Vec::new();
-            if let Some(config_headers) = config["headers"].as_object() {
-                for (name, value) in config_headers {
-                    headers.push((
-                        name.clone(),
-                        value
-                            .as_str()
-                            .context("MCP header values must be strings")?
-                            .into(),
-                    ));
+            let mut headers = HashMap::new();
+            if let Some(values) = config["headers"].as_object() {
+                for (name, value) in values {
+                    headers.insert(
+                        reqwest::header::HeaderName::from_bytes(name.as_bytes())?,
+                        reqwest::header::HeaderValue::from_str(value.as_str().unwrap())?,
+                    );
                 }
             }
-            Transport::Http { url, headers }
+            let transport_config =
+                StreamableHttpClientTransportConfig::with_uri(config["url"].as_str().unwrap())
+                    .custom_headers(headers)
+                    .max_sse_event_size(MAX_MESSAGE_BYTES)
+                    .reinit_on_expired_session(false);
+            let http = BoundedHttpClient::new()?.with_cancellation_token(shutdown.clone());
+            let transport = StreamableHttpClientTransport::with_client(http, transport_config);
+            Self::connect(transport, shutdown.clone()).await
         };
-        let client = Self {
-            name,
-            config,
-            transport,
-            tools: RwLock::new(Vec::new()),
-            http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(120))
-                .build()?,
-            next_id: AtomicU64::new(1),
-            closed: AtomicBool::new(false),
-            shutdown,
-        };
-        let initialize = async {
-            let discovery = client.request("server/discover", json!({}), &[]).await?;
-            if !discovery["supportedVersions"]
-                .as_array()
-                .is_some_and(|versions| versions.iter().any(|v| v == PROTOCOL_VERSION))
-            {
-                bail!("MCP server does not support {PROTOCOL_VERSION}");
-            }
-            client.refresh_tools().await
+        if result.is_ok() {
+            // Client owns its own guard; this guard covers the transport bootstrap future.
+            guard.disarm();
         }
-        .await;
-        if let Err(error) = initialize {
+        result
+    }
+
+    pub(super) async fn connect<T>(transport: T, shutdown: CancellationToken) -> Result<Self>
+    where
+        T: Transport<RoleClient> + 'static,
+    {
+        let shutdown = shutdown.child_token();
+        let guard = shutdown.clone().drop_guard();
+        let deadline = tokio::time::Instant::now() + BOOTSTRAP_TIMEOUT;
+        let mut capabilities = ClientCapabilities::default();
+        capabilities.elicitation =
+            Some(ElicitationCapability::new().with_form(FormElicitationCapability::new()));
+        let handler = ClientConfig::new(
+            capabilities,
+            Implementation::new("Mimir", env!("CARGO_PKG_VERSION")),
+        );
+        let service = tokio::time::timeout_at(
+            deadline,
+            serve_client_with_lifecycle_and_ct(
+                handler,
+                transport,
+                ClientLifecycleMode::Discover {
+                    preferred_versions: latest_only(),
+                },
+                shutdown.clone(),
+            ),
+        )
+        .await
+        .context("MCP discovery timed out")??;
+        let client = Self {
+            peer: service.peer().clone(),
+            service: Mutex::new(Some(service)),
+            tools: RwLock::new(Vec::new()),
+            shutdown,
+            _cancel_on_drop: guard,
+            closed: AtomicBool::new(false),
+        };
+        let tools = tokio::time::timeout_at(deadline, client.discover_tools())
+            .await
+            .context("MCP initial tool discovery timed out")
+            .and_then(|result| result);
+        if let Err(error) = tools {
             client.stop().await;
             return Err(error);
         }
         Ok(client)
     }
-    async fn request(
+
+    pub fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
+            || self.shutdown.is_cancelled()
+            || self.peer.is_transport_closed()
+    }
+
+    pub async fn tools(&self) -> Vec<Tool> {
+        self.tools.read().await.clone()
+    }
+
+    pub async fn call_once(
         &self,
-        method: &str,
-        mut params: Value,
-        headers: &[(String, String)],
-    ) -> Result<Value> {
-        if self.closed.load(Ordering::Relaxed) {
-            bail!("MCP transport closed after an earlier failure");
+        params: CallToolRequestParams,
+        cancel: &CancellationToken,
+    ) -> Result<CallToolResponse> {
+        if !self
+            .tools
+            .read()
+            .await
+            .iter()
+            .any(|tool| tool.name == params.name)
+        {
+            bail!("MCP tool is not available: {}", params.name);
         }
-        params["_meta"] = client_meta();
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let request = json!({"jsonrpc":"2.0","id":id,"method":method,"params":params});
-        let response = tokio::select! {
-            _=self.shutdown.cancelled()=>Err(anyhow::anyhow!("MCP request cancelled")),
-            result=tokio::time::timeout(Duration::from_secs(120),self.send(&request,headers))=>result.context("MCP request timed out").and_then(|value|value),
-        };
-        let response = match response {
-            Ok(value) => value,
-            Err(error) => {
-                if matches!(&self.transport, Transport::Stdio(_)) {
-                    self.closed.store(true, Ordering::Relaxed);
-                    self.stop().await;
-                }
-                return Err(error);
-            }
-        };
-        if response["id"] != id || response["jsonrpc"] != "2.0" {
-            bail!("Mismatched MCP response ID or version");
-        }
-        if let Some(error) = response.get("error") {
+        self.dispatch_call(params, cancel).await
+    }
+
+    pub async fn call_selected(
+        &self,
+        expected: &Tool,
+        params: CallToolRequestParams,
+        cancel: &CancellationToken,
+    ) -> Result<CallToolResponse> {
+        let current = self
+            .tools
+            .read()
+            .await
+            .iter()
+            .find(|tool| tool.name == params.name)
+            .cloned();
+        if params.name != expected.name || current.as_ref() != Some(expected) {
             bail!(
-                "MCP error: {}",
-                error["message"]
-                    .as_str()
-                    .unwrap_or("Invalid server response")
+                "Selected MCP tool definition changed or is unavailable: {}",
+                params.name
             );
         }
-        let result = response
-            .get("result")
-            .context("MCP response has no result")?;
-        if result["resultType"] != "complete" {
-            bail!("MCP request requires unsupported additional input");
-        }
-        Ok(result.clone())
+        self.dispatch_call(params, cancel).await
     }
-    async fn send(&self, request: &Value, custom_headers: &[(String, String)]) -> Result<Value> {
-        match &self.transport {
-            Transport::Http { url, headers } => {
-                let method = request["method"].as_str().unwrap();
-                let mut post = self
-                    .http
-                    .post(url)
-                    .header("Accept", "application/json, text/event-stream");
-                for (name, value) in headers {
-                    post = post.header(name, value);
-                }
-                post = post
-                    .header("MCP-Protocol-Version", PROTOCOL_VERSION)
-                    .header("Mcp-Method", method);
-                if matches!(method, "tools/call" | "prompts/get" | "resources/read") {
-                    let key = if method == "resources/read" {
-                        "uri"
-                    } else {
-                        "name"
-                    };
-                    post = post.header(
-                        "Mcp-Name",
-                        encode_header(
-                            request["params"][key]
-                                .as_str()
-                                .context("MCP name missing")?,
-                        ),
-                    );
-                }
-                for (name, value) in custom_headers {
-                    post = post.header(name, value);
-                }
-                let response = post.json(request).send().await?.error_for_status()?;
-                let streaming = response
-                    .headers()
-                    .get("content-type")
-                    .is_some_and(|v| v.as_bytes().starts_with(b"text/event-stream"));
-                if streaming {
-                    use futures_util::StreamExt;
-                    let mut stream = response.bytes_stream();
-                    let mut buffer = Vec::new();
-                    while let Some(chunk) = stream.next().await {
-                        buffer.extend_from_slice(&chunk?);
-                        if buffer.len() > 8 * 1024 * 1024 {
-                            bail!("MCP event exceeds response limit");
-                        }
-                        while let Some((index, length)) = find_event_end(&buffer) {
-                            let event =
-                                String::from_utf8(buffer.drain(..index + length).collect())?;
-                            let data = event
-                                .lines()
-                                .filter_map(|line| {
-                                    line.strip_prefix("data:")
-                                        .map(|v| v.strip_prefix(' ').unwrap_or(v))
-                                })
-                                .collect::<Vec<_>>()
-                                .join("\n");
-                            if data.is_empty() {
-                                continue;
-                            }
-                            let response: Value = serde_json::from_str(&data)?;
-                            if response.get("id") == request.get("id") {
-                                return Ok(response);
-                            }
-                        }
-                    }
-                    bail!("MCP stream ended before its response")
-                } else {
-                    use futures_util::StreamExt;
-                    let mut stream = response.bytes_stream();
-                    let mut bytes = Vec::new();
-                    while let Some(chunk) = stream.next().await {
-                        let chunk = chunk?;
-                        if bytes.len().saturating_add(chunk.len()) > 8 * 1024 * 1024 {
-                            bail!("MCP response exceeds size limit");
-                        }
-                        bytes.extend_from_slice(&chunk);
-                    }
-                    Ok(serde_json::from_slice(&bytes)?)
-                }
+
+    async fn dispatch_call(
+        &self,
+        params: CallToolRequestParams,
+        cancel: &CancellationToken,
+    ) -> Result<CallToolResponse> {
+        let response = self
+            .request(
+                ClientRequest::CallToolRequest(CallToolRequest::new(params)),
+                cancel,
+            )
+            .await?;
+        match response {
+            ServerResult::CallToolResult(result) => Ok(CallToolResponse::Complete(result)),
+            ServerResult::InputRequiredResult(result) => {
+                Ok(CallToolResponse::InputRequired(result))
             }
-            Transport::Stdio(transport) => {
-                let mut transport = transport.lock().await;
-                transport
-                    .input
-                    .write_all(&serde_json::to_vec(request)?)
-                    .await?;
-                transport.input.write_all(b"\n").await?;
-                transport.input.flush().await?;
-                loop {
-                    let mut line = Vec::new();
-                    loop {
-                        let available = transport.output.fill_buf().await?;
-                        if available.is_empty() {
-                            bail!("MCP subprocess closed its output");
-                        }
-                        let newline = available.iter().position(|byte| *byte == b'\n');
-                        let count = newline.map_or(available.len(), |index| index + 1);
-                        if line.len().saturating_add(count) > 8 * 1024 * 1024 {
-                            bail!("MCP response exceeds size limit");
-                        }
-                        line.extend_from_slice(&available[..count]);
-                        transport.output.consume(count);
-                        if newline.is_some() {
-                            break;
-                        }
-                    }
-                    let response: Value = serde_json::from_slice(&line)?;
-                    if response.get("id") == request.get("id") {
-                        return Ok(response);
-                    }
-                    if response.get("method").is_some() && response.get("id").is_none() {
-                        continue;
-                    }
-                    bail!("Unexpected MCP subprocess response ID")
-                }
-            }
+            _ => bail!("MCP server returned an unexpected tool response"),
         }
     }
-    async fn refresh_tools(&self) -> Result<()> {
+
+    async fn request(
+        &self,
+        request: ClientRequest,
+        cancel: &CancellationToken,
+    ) -> Result<ServerResult> {
+        if self.is_closed() || cancel.is_cancelled() {
+            bail!("MCP connection is closed or request was cancelled");
+        }
+        let handle = tokio::select! {
+            result = self.peer.send_cancellable_request(request, PeerRequestOptions::with_timeout(REQUEST_TIMEOUT)) => result?,
+            _ = self.shutdown.cancelled() => bail!("MCP connection closed"),
+            _ = cancel.cancelled() => bail!("MCP request cancelled"),
+        };
+        let id = handle.id.clone();
+        let mut cancellation = RequestCancellation {
+            peer: self.peer.clone(),
+            id: id.clone(),
+            armed: true,
+        };
+        let result = tokio::select! {
+            result=handle.await_response()=>result.map_err(Into::into),
+            _=self.shutdown.cancelled()=>Err(anyhow::anyhow!("MCP connection closed")),
+            _=cancel.cancelled()=>{
+                // SDK maps cancellation to the negotiated transport semantics.
+                let params = rmcp::model::CancelledNotificationParam::new(Some(id),Some("Mimir request cancelled".into()));
+                let _ = tokio::time::timeout(Duration::from_secs(2), self.peer.notify_cancelled(params)).await;
+                Err(anyhow::anyhow!("MCP request cancelled"))
+            },
+        };
+        cancellation.armed = false;
+        result
+    }
+
+    pub async fn refresh_tools(&self) -> Result<()> {
+        tokio::time::timeout(BOOTSTRAP_TIMEOUT, self.discover_tools())
+            .await
+            .context("MCP tool discovery timed out")?
+    }
+
+    async fn discover_tools(&self) -> Result<()> {
+        let mut cursor = None;
+        let mut cursors = HashSet::new();
+        let mut names = HashSet::new();
         let mut tools = Vec::new();
-        let mut cursor = String::new();
-        let mut seen = HashSet::new();
         loop {
-            let mut params = json!({});
-            if !cursor.is_empty() {
-                params["cursor"] = json!(cursor);
-            }
-            let result = self.request("tools/list", params, &[]).await?;
-            for tool in result["tools"]
-                .as_array()
-                .context("MCP tools/list result must contain tools")?
-            {
-                if tool["name"].as_str().is_none_or(str::is_empty) {
-                    bail!("MCP tool name missing");
+            let mut params = PaginatedRequestParams::default();
+            params.cursor = cursor;
+            let request = ListToolsRequest::with_param(params);
+            let ServerResult::ListToolsResult(result) =
+                self.request(request.into(), &self.shutdown).await?
+            else {
+                bail!("MCP server returned an unexpected tools list");
+            };
+            for tool in result.tools {
+                if tools.len() >= MAX_TOOLS {
+                    bail!("MCP tool list exceeds {MAX_TOOLS} tools");
                 }
-                header_bindings(&tool["inputSchema"])?;
-                if tools.len() >= 10_000 {
-                    bail!("MCP tool list exceeds size limit");
+                if tool.name.is_empty() || !names.insert(tool.name.clone()) {
+                    bail!("MCP tool names must be nonempty and unique");
                 }
-                tools.push(tool.clone());
+                tools.push(tool);
             }
-            cursor = result["nextCursor"].as_str().unwrap_or_default().into();
-            if cursor.is_empty() {
-                break;
-            }
-            if !seen.insert(cursor.clone()) || seen.len() > 10_000 {
-                bail!("MCP pagination did not terminate");
+            cursor = result.next_cursor;
+            let Some(next) = &cursor else { break };
+            if !cursors.insert(next.clone()) || cursors.len() >= MAX_TOOLS {
+                bail!("MCP pagination cursor repeated or exceeded the page limit");
             }
         }
         *self.tools.write().await = tools;
         Ok(())
     }
-    pub(super) async fn call(&self, name: &str, args: Value) -> Result<Value> {
-        let tool = self
-            .tools
-            .read()
-            .await
-            .iter()
-            .find(|t| t["name"] == name)
-            .cloned()
-            .context("Unknown MCP tool")?;
-        let headers = custom_headers(&tool["inputSchema"], &args)?;
-        let result = self
-            .request(
-                "tools/call",
-                json!({"name":name,"arguments":args}),
-                &headers,
-            )
-            .await?;
-        if result["isError"] == true {
-            bail!("MCP tool failed: {}", result["content"]);
+
+    pub async fn stop(&self) {
+        self.closed.store(true, Ordering::Release);
+        self.shutdown.cancel();
+        let service = self.service.lock().await.take();
+        if let Some(mut service) = service
+            && let Err(error) = service.close().await
+        {
+            tracing::warn!(%error, "MCP transport cleanup failed");
         }
-        Ok(result["content"].clone())
-    }
-    pub(super) async fn stop(&self) {
-        if let Transport::Stdio(transport) = &self.transport {
-            let mut transport = transport.lock().await;
-            #[cfg(unix)]
-            if let Some(group) = transport.process_group {
-                let _ = nix::sys::signal::killpg(
-                    nix::unistd::Pid::from_raw(group),
-                    nix::sys::signal::Signal::SIGTERM,
-                );
-            }
-            if tokio::time::timeout(Duration::from_secs(2), transport.child.wait())
-                .await
-                .is_err()
-            {
-                #[cfg(unix)]
-                if let Some(group) = transport.process_group {
-                    let _ = nix::sys::signal::killpg(
-                        nix::unistd::Pid::from_raw(group),
-                        nix::sys::signal::Signal::SIGKILL,
-                    );
-                }
-                let _ = transport.child.kill().await;
-            }
-            // The leader may exit promptly while descendants ignore SIGTERM.
-            #[cfg(unix)]
-            if let Some(group) = transport.process_group.take() {
-                let _ = nix::sys::signal::killpg(
-                    nix::unistd::Pid::from_raw(group),
-                    nix::sys::signal::Signal::SIGKILL,
-                );
-            }
-        }
-    }
-}
-fn find_event_end(bytes: &[u8]) -> Option<(usize, usize)> {
-    let lf = bytes.windows(2).position(|b| b == b"\n\n").map(|i| (i, 2));
-    let crlf = bytes
-        .windows(4)
-        .position(|b| b == b"\r\n\r\n")
-        .map(|i| (i, 4));
-    match (lf, crlf) {
-        (Some(a), Some(b)) => Some(if a.0 < b.0 { a } else { b }),
-        (a, b) => a.or(b),
     }
 }
