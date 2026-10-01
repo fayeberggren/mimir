@@ -17,6 +17,11 @@ function setPair(root, sliderSelector, inputSelector, value) {
 	if (input) input.value = value;
 }
 
+function readSamplingValue(root, selector, fallback) {
+	const value = Number.parseFloat(root.querySelector(selector)?.value);
+	return Number.isFinite(value) ? value : fallback;
+}
+
 export function mountLlamacppSection(root, backendSection) {
 	return {
 		populate(settings) {
@@ -78,9 +83,9 @@ export function mountLlamacppSection(root, backendSection) {
 				llamacppMaxLoadedModels: Math.max(0, parseInt(root.querySelector('#llamacpp-max-loaded-models')?.value ?? '2', 10) || 0),
 				llamacppKvCacheType: root.querySelector('#llamacpp-kv-cache-type')?.value ?? 'f16',
 				llamacppConcurrentGeneration: root.querySelector('#llamacpp-concurrent-generation')?.checked ?? true,
-				llamacppTopP: parseFloat(root.querySelector('#llamacpp-top-p')?.value ?? '0.9') || 0.9,
-				llamacppMinP: parseFloat(root.querySelector('#llamacpp-min-p')?.value ?? '0.05') || 0.05,
-				llamacppRepeatPenalty: parseFloat(root.querySelector('#llamacpp-repeat-penalty')?.value ?? '1.15') || 1.15,
+				llamacppTopP: readSamplingValue(root, '#llamacpp-top-p', 0.9),
+				llamacppMinP: readSamplingValue(root, '#llamacpp-min-p', 0.05),
+				llamacppRepeatPenalty: readSamplingValue(root, '#llamacpp-repeat-penalty', 1.15),
 				llamacppModelKeepAlive: keepAliveValue === 31 ? -1 : keepAliveValue,
 			};
 		},

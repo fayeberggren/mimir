@@ -8,6 +8,11 @@ function setToggle(root, selector, value) {
 	if (element && value != null) element.checked = Boolean(value);
 }
 
+function parseTemperature(value) {
+	const parsed = Number.parseFloat(value);
+	return Number.isFinite(parsed) ? parsed : 0.7;
+}
+
 function normalizeChatResponseMode(value) {
 	return value === 'live' ? 'live' : 'fast';
 }
@@ -43,7 +48,7 @@ export function mountAiSection(root) {
 			syncChatResponseMode(root, settings.chatResponseMode);
 
 			if (settings.temperature != null) {
-				const value = parseFloat(settings.temperature) || 0.7;
+				const value = parseTemperature(settings.temperature);
 				const slider = root.querySelector('#temperature-slider');
 				const input = root.querySelector('#temperature-input');
 				if (slider) slider.value = value;
@@ -69,7 +74,7 @@ export function mountAiSection(root) {
 			return {
 				systemPrompt: root.querySelector('#system-prompt-input')?.value ?? '',
 				defaultModel: root.querySelector('#default-model-input')?.value?.trim() ?? '',
-				temperature: parseFloat(input?.value ?? slider?.value ?? '0.7') || 0.7,
+				temperature: parseTemperature(input?.value ?? slider?.value),
 				fallbackMaxOutputTokens: parseInt(root.querySelector('#max-tokens-input')?.value ?? '8192', 10) || 8192,
 				lmStudioUrl: root.querySelector('#lmstudio-url-input')?.value?.trim() || 'http://localhost:1234',
 				chatResponseMode: readChatResponseMode(root),
