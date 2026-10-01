@@ -164,7 +164,7 @@ html[data-theme^="everforest-softdark-"] {
 }
 
 html[data-theme^="everforest-harddark-"] {
-    --ef-bg-dim: #1d2021;
+    --ef-bg-dim: #1e2326;
     --ef-bg0: #272e33;
     --ef-bg1: #2e383c;
     --ef-bg2: #374145;
