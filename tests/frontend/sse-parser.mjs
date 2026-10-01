@@ -15,6 +15,15 @@ try {
 	await streamTask('test', 0, (chunk) => chunks.push(chunk), null, () => { doneCount++; });
 	assert.deepEqual(chunks, [{ value: 1 }, { value: 2 }], 'SSE must accept split CRLF frame boundaries');
 	assert.equal(doneCount, 1);
+	for (const firstEnding of ['\r\n', '\r', '\n']) {
+		for (const secondEnding of ['\r\n', '\r', '\n']) {
+			if (firstEnding === '\r' && secondEnding === '\n') continue; // Together these form one CRLF line ending.
+			const received = [];
+			globalThis.fetch = async () => new Response(`data: {"value":1}${firstEnding}${secondEnding}data: [DONE]${firstEnding}${secondEnding}`);
+			await streamTask('test', 0, (chunk) => received.push(chunk));
+			assert.deepEqual(received, [{ value: 1 }], 'SSE must accept CR, LF, CRLF and mixed line endings');
+		}
+	}
 	globalThis.fetch = async () => new Response('data: {"value":1}\n\ndata: [DONE]\n\n');
 	await assert.rejects(streamTask('test', 0, () => { throw new Error('renderer failed'); }), /renderer failed/);
 } finally {

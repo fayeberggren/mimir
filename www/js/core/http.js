@@ -88,7 +88,7 @@ export async function getTaskStatus(taskId) {
 }
 
 function emitSseFrame(frame, onChunk, onDone) {
-	const lines = frame.split(/\r?\n/);
+	const lines = frame.split(/\r\n|\r|\n/);
 	const dataLines = [];
 	for (const line of lines) {
 		if (line.startsWith('data:')) {
@@ -135,7 +135,7 @@ async function streamEventEndpoint(endpoint, resumeOffset, onChunk, signal = nul
 			const { value, done } = await reader.read();
 			buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
 
-			let delimiter = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
+			let delimiter = /(?:\r\n|\r(?!\n)|\n){2}/.exec(buffer);
 			while (delimiter) {
 				const frame = buffer.slice(0, delimiter.index);
 				buffer = buffer.slice(delimiter.index + delimiter[0].length);
@@ -143,7 +143,7 @@ async function streamEventEndpoint(endpoint, resumeOffset, onChunk, signal = nul
 					await reader.cancel().catch(() => {});
 					return;
 				}
-				delimiter = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
+				delimiter = /(?:\r\n|\r(?!\n)|\n){2}/.exec(buffer);
 			}
 
 			if (done) {
