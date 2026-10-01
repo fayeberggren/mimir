@@ -1,9 +1,10 @@
 # Mimir
-A highly personal web interface to give me the information and tools I need all in 1 place
+
+Mimir is a local AI chat application that uses llama.cpp or LM Studio and supports MCP tools.
 
 ## Features
 - Password-gated local web UI with encrypted stored chat data and bearer-authenticated APIs
-- AI chat harness with threaded chats, background task streaming, exact context metering, inline tool-call rendering, settings, themes, and model management
+- Threaded AI conversations with background generation, exact context metering, inline tool-call rendering, settings, themes, and model management
 - Supports LM Studio, built-in `llama-server` backends from llama.cpp, HuggingFace GGUF downloads, and MCP tools with approval prompts and built-in calculator, web search, file reading, filesystem, sandboxed CLI, weather, network testing, system inspection, and chat workspace capabilities
 - Detailed shipped feature breakdown: [docs/features.md](docs/features.md)
 - Planned work: [docs/roadmap.md](docs/roadmap.md)
@@ -17,10 +18,9 @@ A highly personal web interface to give me the information and tools I need all 
 5. Create a password, then configure LM Studio or build a local llama.cpp runtime in Settings.
 
 ## About
-I just wanted a local web interface to do things in.
+I wanted a local AI chat box where I can choose my models and keep my conversations private.
 
-### AI chat-box
-I started this part of Mimir because corporations are greedy, want your data, want you to pay monthly, and make their AI chat-bots and/or harnesses bad to make you think you need the best of the AI models. On-top of this, I'm seeing a concerningly large amount of movement and acceptance towards age verification and digital ID verification, and I personally feel it wouldn't be long until those are applied to even the AI services that you have to use because you are hooked into their AI ecosystem they make just good enough to make you stay.
+I started Mimir because corporations are greedy, want your data, want you to pay monthly, and make their AI chatbots and harnesses bad to make you think you need the best of the AI models. On top of this, I'm seeing a concerningly large amount of movement and acceptance towards age verification and digital ID verification, and I personally feel it wouldn't be long until those are applied to even the AI services that you have to use because you are hooked into their AI ecosystem they make just good enough to make you stay.
 
 I just want a place to use AI that is safe, private, and uses the AI to its full potential.
 
@@ -145,11 +145,11 @@ Unless noted otherwise, protected `/api/*` routes and `/mcp` require `Authorizat
 
 **Authentication**
 - `GET /api/auth` - Check whether a password has been set up (public)
-- `POST /api/auth/setup` - Set up the initial panel password using PBKDF2-HMAC-SHA256 at 600,000 iterations (public, fails if already set up)
+- `POST /api/auth/setup` - Set up the initial Mimir password using PBKDF2-HMAC-SHA256 at 600,000 iterations (public, fails if already set up)
 - `POST /api/auth/login` - Log in with an existing password and receive a session token (public, rate-limited)
 - `POST /api/auth/logout` - Revoke the current session
 - `GET /api/auth/validate` - Validate a supplied session token and return whether it is still valid (public)
-- `POST /api/auth/reauth` - Verify the panel password again and return a short-lived reauth token for protected settings changes
+- `POST /api/auth/reauth` - Verify the Mimir password again and return a short-lived reauth token for protected settings changes
 
 **Chat**
 - `POST /api/chat` - Non-streaming chat endpoint
@@ -181,15 +181,12 @@ Unless noted otherwise, protected `/api/*` routes and `/mcp` require `Authorizat
 
 **Configuration**
 - `GET /api/config/settings` - Get current Mimir settings
-- `PUT /api/config/settings` - Update Mimir settings, with panel-password reauth for `panelLoginRateLimitPerMinute`
+- `PUT /api/config/settings` - Update Mimir settings, with password reauthentication for `panelLoginRateLimitPerMinute`
 
 **Application Backend**
 - `GET /api/app/backend/status` - Get full backend lifecycle state plus managed llama.cpp router status
 - `POST /api/app/backend/restart` - Restart the entire backend process after the current response completes
 - `POST /api/app/backend/stop` - Stop the entire backend process after the current response completes
-
-**Tools / Harness**
-
 
 **llama.cpp Management**
 - `GET /api/llamacpp/backend` - Get backend info (available, hardware, active, suggestions)
@@ -230,7 +227,7 @@ To use the bundled tools from another MCP client over stdio:
 MIMIR_DATA_DIR=/absolute/path/to/mcp-data ./target/release/mimir mcp-server
 ```
 
-Configure your client to launch that command with the `mcp-server` argument and the same environment variable. Stdio carries only MCP messages on stdout; logs go to stderr. This mode runs the tools without starting the web UI or inference server. Its tools use the configured working directory. External calls use a durable workspace named `mcp` for notes and TODOs. Mimir generation keeps each chat's workspace and draft isolated through private request metadata. Native HTTP clients authenticate with a panel bearer token. Clients must handle MCP form elicitation to approve protected operations.
+Configure your client to launch that command with the `mcp-server` argument and the same environment variable. Stdio carries only MCP messages on stdout; logs go to stderr. This mode runs the tools without starting the web UI or inference server. Its tools use the configured working directory. External calls use a durable workspace named `mcp` for notes and TODOs. Mimir generation keeps each chat's workspace and draft isolated through private request metadata. Native HTTP clients authenticate with an app bearer token. Clients must handle MCP form elicitation to approve protected operations.
 
 ## Attribution
 

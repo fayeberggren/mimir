@@ -1,47 +1,47 @@
-# Mimir Features
+# Mimir chat features
 
-This document lists the features that are currently implemented in the codebase.
+Mimir is an AI chat application for LM Studio and managed local `llama.cpp` models. This document lists its implemented chat, model management, and MCP tool features.
 
 Planned work, ideas, and fixes are listed in [roadmap.md](roadmap.md).
 
 ## Contents
 
 - [At a Glance](#at-a-glance)
-- [Secure Local Shell](#secure-local-shell)
+- [Chat access and navigation](#chat-access-and-navigation)
 - [Chat Experience](#chat-experience)
 - [Transcript Rendering](#transcript-rendering)
 - [Model and Backend Management](#model-and-backend-management)
-- [API and Integration Surface](#api-and-integration-surface)
+- [API and integrations](#api-and-integrations)
 - [Platform and Build Targets](#platform-and-build-targets)
 
 ## At a Glance
 
 | Area | Included |
 | --- | --- |
-| Secure local shell | Password setup/login, bearer-authenticated protected routes, exact-origin request gating, encrypted saved chat data, and backend health monitoring |
+| Chat access and storage | Password setup/login, bearer-authenticated protected routes, exact-origin request gating, encrypted saved chat data, and backend health monitoring |
 | AI chat workflow | Graph-threaded chats, lazy chat loading, background generation tasks, reconnectable streaming, reasoning blocks, per-chat MCP tool selection, inline tool-call rendering |
 | Transcript UX | Message editing, regenerate-from-here, branching, raw-copy behavior, markdown rendering, code-block actions, colour previews |
 | Model management | LM Studio configuration, built-in `llama.cpp` backend building/switching, HuggingFace GGUF search/download/delete/tokenizer install |
 | Tuning and personalisation | Theme palettes, AI behavior settings, token-confidence display/history controls, title-generation settings, default AI tool working directory, and weather location/unit settings |
-| Integration surface | REST API, backend lifecycle/status endpoints, task endpoints, MCP server discovery/reload, form elicitation, checkpoint rollback, built-in and external MCP tools, `/mcp` JSON-RPC surface |
+| Chat integrations | REST API, backend lifecycle/status endpoints, task endpoints, MCP server discovery/reload, form elicitation, checkpoint rollback, built-in and external MCP tools, `/mcp` JSON-RPC endpoint |
 
 Mimir ships one built-in MCP server with calculator, web search, file reading, filesystem, sandboxed CLI, weather, internet testing, system inspection, and chat workspace tools. External MCP servers use the same discovery and call protocol.
 
 ---
 
-## Secure Local Shell
+## Chat access and navigation
 
 ### Authentication and Stored Data
 
 | Feature | What it does |
 | --- | --- |
 | First-run password bootstrap | The app starts with a password-setup flow when no password has been configured yet. |
-| Session-based login | Logging in returns a bearer session token that gates panel-protected `/api/*` and `/mcp` routes. |
+| Session-based login | Logging in returns a bearer session token that gates protected `/api/*` and `/mcp` routes. |
 | Session validation and logout | Existing bearer tokens can be validated, reused from `localStorage`, and explicitly revoked. |
-| Origin / referer allowlist | Panel-protected browser requests must match a frontend origin for the host and port selected at startup. Native MCP clients may omit `Origin` and still require bearer authentication. |
+| Origin / referer allowlist | Protected browser requests must match a frontend origin for the host and port selected at startup. Native MCP clients may omit `Origin` and still require bearer authentication. |
 | Encrypted saved chat data | Persisted chat payloads are stored as AES-256-GCM encrypted envelopes. |
-| PBKDF2 password derivation | New panel auth setups use PBKDF2-HMAC-SHA256 at 600,000 iterations, with legacy 310,000-iteration setups transparently upgraded on successful login. |
-| Panel reauthentication | Protected settings changes can require a fresh panel-password reauth token instead of relying on the long-lived app session alone. |
+| PBKDF2 password derivation | New password setups use PBKDF2-HMAC-SHA256 at 600,000 iterations, with legacy 310,000-iteration setups transparently upgraded on successful login. |
+| Password reauthentication | Protected settings changes can require a fresh Mimir password reauthentication token instead of relying on the long-lived app session alone. |
 | Login presentation | The login page uses an animated starfield background rather than a static screen. |
 
 ### App Shell and Reliability
@@ -55,7 +55,7 @@ Mimir ships one built-in MCP server with calculator, web search, file reading, f
 | Backend health polling | The frontend continuously checks `/health` to detect when the backend becomes unavailable. |
 | Retry / reconnect modal | If the backend drops, the UI shows a reconnect flow instead of silently failing. |
 
-### Bundled Tool Packs
+### Built-in MCP tools
 
 | Feature | What it does |
 | --- | --- |
@@ -284,12 +284,13 @@ Mimir ships one built-in MCP server with calculator, web search, file reading, f
 
 ---
 
-## API and Integration Surface
+## API and integrations
 
 ### REST API Coverage
 
 The backend exposes API groups for:
-- Health check plus authentication setup, login, logout, validation, and panel reauthentication
+
+- Health check plus authentication setup, login, logout, validation, and password reauthentication
 - Chat summary CRUD and per-chat detail CRUD
 - Legacy chat endpoints, prompt token counting, and title generation
 - Task-based generation submit/list/by-chat/status/wait/stream/cancel endpoints

@@ -1,34 +1,25 @@
 > **Goal:** Ultimate goal is to get a model like Qwen 3.5 2B in my AI harness to outperform Gemini 3.1 Pro in Google AI Studio in benchmarks
 
-# TODO
+# Mimir chat roadmap
 
 ---
 
 ## Backlog (To Do)
 *Planned features.*
 
-### Main Mimir
+### Chat UI
 #### Planned Features
-- [ ] Photos page
-  - [ ] APK for mobile auto-backup
-    - [ ] GUI to customise stuff like end point and folders to back up
-  - [ ] Executable files for desktop auto-backup
-    - [ ] GUI to customise stuff like end point and folders to back up
-  - [ ] Setting to change between full list and organised (split between selected folders)
-  - [ ] Sorting stuff
-- [ ] Cloud storage page
-- [ ] Search bar functionality with AI chat-box
-- [ ] GitHub/GitLab/Codeberg/Directory LoC display
-- [ ] Full custom UI system
+- [ ] Chat search
+- [ ] Customisable chat UI
   - [ ] Drag and drop where UI elements live
   - [ ] Customise UI animations
   - [ ] Create custom themes with RGB or Hex values
   - [ ] Export and import custom thematic profiles
   - [ ] Accessible edit-mode toggle button, possibly to the right of the "Mimir" text in the sidebar
 
-### Chat-box
+### Chat
 #### Planned Features
-##### Tooling / Harness
+##### MCP tools and execution
 - [x] Schema-first native tool calling with strict argument validation
 - [x] MCP server discovery and per-chat server/tool selection
 - [x] Sandboxed programmatic execution as a secondary worker for long, repetitive, or data-heavy jobs
@@ -93,7 +84,7 @@
 - [ ] Copy LaTeX image (copies image with transparent background showing the LaTeX formatting)
 - [ ] Shift+Click to copy entire message including thinking block and tool calls
 - [ ] Custom theme setting (list of variables and hex/rgb values)
-- [ ] More animated UI during generation to give more livelihood to the chat-box
+- [ ] More animated chat UI during generation
 - [x] Turn the response into a back-and-forth for the AI.
   - [x] Allow it to generate drafts, relook through the drafts, refine it, edit mistakes, and push the finalised result to the user
   - [ ] Show the user the live process of editing as the output so the user gets a sense of progression
@@ -204,11 +195,11 @@
 ## Idea Storage
 *Tasks/goals that may be implemented in the future.*
 
-### Main Mimir
+### Application security
 #### Possible Features
 - [ ] Post quantum encryption and hashing
 
-### Chat-box
+### Chat
 #### Possible Features
 - [ ] NVIDIA NIM API support
 - [ ] TurboQuant support
@@ -235,7 +226,7 @@
 ## Bug Tracker
 *Known bugs / fixes by area.*
 
-### Main Mimir
+### Application navigation
 #### UI
 - [ ] None
 
@@ -245,7 +236,7 @@
 #### Misc
 - [ ] None
 
-### Chat-box
+### Chat
 #### UI
 - [ ] None
 
