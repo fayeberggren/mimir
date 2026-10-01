@@ -694,6 +694,40 @@ import sys
 PORT = int(sys.argv[1])
 
 
+def workflow_reply(messages):
+    contents = [str(message.get("content", "")) for message in messages if isinstance(message, dict)]
+    latest = contents[-1] if contents else ""
+    if not any("Smoke phase workflow" in content for content in contents):
+        return None
+    if "Return the updated research preview JSON now." in latest:
+        return "planner", json.dumps({
+            "header": "Workflow research", "query": "Smoke phase workflow research",
+            "steps": ["Find primary evidence", {"id": "Check Facts", "task": "Verify the evidence"}],
+            "source_classes": ["official", "primary"], "deliverables": ["final_answer", "caveats"],
+        })
+    if latest.startswith("Transparent revision mode is active."):
+        return "draft", "Revision draft answer."
+    if latest.startswith("Review the draft below for the user's request."):
+        return "review", json.dumps({"issues": [{"label": "clarity", "severity": "low", "note": "Clarify the answer."}]})
+    if latest.startswith("Revise the draft using the review notes."):
+        return "final", "Revised answer."
+    if latest.startswith("Research workflow step 1:"):
+        return "research_plan", "Research plan with primary evidence and verification."
+    if latest.startswith("Research workflow step 2:"):
+        return "research_evidence", "Evidence from the supplied conversation; retrieval was unavailable."
+    if latest.startswith("Research workflow step 3:"):
+        return "research_verify", json.dumps({"issues": [{"label": "none", "severity": "none", "note": "Evidence checked."}]})
+    if latest.startswith("Research workflow step 4:"):
+        return "research_draft", "Research draft answer."
+    if latest.startswith("Research workflow step 5: review"):
+        if "review pass 1." in latest:
+            return "research_review_1", json.dumps({"issues": [{"label": "caveat", "severity": "medium", "note": "Keep the retrieval limitation explicit."}]})
+        return "research_review_2", json.dumps({"issues": [{"label": "none", "severity": "none", "note": "The limitation is clear."}]})
+    if latest.startswith("Research workflow step 5: revise"):
+        return "research_revise_1", "Research answer with the retrieval limitation preserved."
+    raise AssertionError(f"Unexpected workflow prompt: {latest}")
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -732,13 +766,25 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 payload = {}
 
+        messages = payload.get("messages") or []
+        workflow = workflow_reply(messages)
+        if workflow and not payload.get("stream", False):
+            body = json.dumps({"choices": [{"message": {"role": "assistant", "content": workflow[1]}, "finish_reason": "stop"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
+            self.wfile.flush()
+            return
+
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
         self.end_headers()
 
-        messages = payload.get("messages") or []
         user_prompt = ""
         for message in reversed(messages):
             if isinstance(message, dict) and message.get("role") == "user":
@@ -751,7 +797,16 @@ class Handler(BaseHTTPRequestHandler):
             for message in messages
         )
 
-        if wants_calculator and tool_result_count == 0:
+        if workflow:
+            phase, content = workflow
+            split = len(content) // 2
+            events = [
+                {"choices": [{"delta": {"reasoning_content": f"Reasoning for {phase}."}}]},
+                {"choices": [{"delta": {"content": content[:split]}}]},
+                {"choices": [{"delta": {"content": content[split:]}}]},
+                {"choices": [{"finish_reason": "stop", "delta": {}}]},
+            ]
+        elif wants_calculator and tool_result_count == 0:
             events = [
                 {
                     "choices": [
@@ -999,5 +1054,8 @@ assert all(tool_call["status"] == "completed" for tool_call in tool_calls), tool
 assert tool_calls[-1]["output"]["value"] == 42, tool_calls[-1]
 assert tool_calls[-1]["output"]["output"] == "42", tool_calls[-1]
 PY
+
+echo "[smoke] Checking revision and research workflows"
+python3 tests/backend/phase-workflows.py "$base" "$token"
 
 echo "[smoke] Backend smoke passed"
