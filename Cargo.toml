@@ -1,5 +1,6 @@
 [workspace]
 members = ["backend"]
+exclude = ["third-party/rmcp"]
 resolver = "3"
 
 [workspace.package]
@@ -11,3 +12,7 @@ repository = "https://codeberg.org/Faevon/mimir"
 [profile.release]
 lto = "thin"
 strip = true
+
+[patch.crates-io]
+# Official 3.5.0 release with the MCP header conformance fixes recorded alongside it.
+rmcp = { path = "third-party/rmcp" }
