@@ -62,13 +62,12 @@ function stopCountdown() {
 
 function hideConnectionModal() {
 	if (!connectionModal) return;
+	const modal = connectionModal;
+	connectionModal = null;
 	stopAutoRetry();
 	stopCountdown();
-	connectionModal.classList.remove('visible');
-	setTimeout(() => {
-		connectionModal?.remove();
-		connectionModal = null;
-	}, 300);
+	modal.classList.remove('visible');
+	setTimeout(() => modal.remove(), 300);
 }
 
 function showConnectionModal() {
@@ -133,18 +132,19 @@ function startNewChat() {
 }
 
 async function renderRoute(route) {
-	if (!route.includes('pages/settings.html') && !route.includes('pages/ai-chat.html')) {
+	const path = route.split('?')[0];
+	if (path !== 'pages/settings.html' && path !== 'pages/ai-chat.html') {
 		navigateTo('pages/ai-chat.html');
 		return;
 	}
 	cleanupPage();
-	const root = await loadFragment(route, route.includes('pages/ai-chat.html')
+	const root = await loadFragment(route, path === 'pages/ai-chat.html'
 		? { prepareFragment: (fragment) => prepareChatPageFragment(fragment, { route }) }
 		: undefined);
 	if (!root) return;
-	if (route.includes('pages/settings.html')) {
+	if (path === 'pages/settings.html') {
 		activeCleanup = mountSettingsPage(root, buildPageContext());
-	} else if (route.includes('pages/ai-chat.html')) {
+	} else if (path === 'pages/ai-chat.html') {
 		activeCleanup = mountChatPage(root, buildPageContext());
 		void checkAndSuggest().catch(() => {});
 	}
@@ -214,11 +214,14 @@ export async function mountAppShell() {
 	logoutBtn?.addEventListener('click', handleLogout);
 
 	router.start();
-	setTimeout(() => void checkAndSuggest().catch(() => {}), 3000);
+	const suggestionTimer = setTimeout(() => void checkAndSuggest().catch(() => {}), 3000);
 
 	return () => {
 		router.stop();
+		clearTimeout(suggestionTimer);
 		stopMonitoring();
+		SettingsStore.stopPolling();
+		setConnectionChangeCallback(null);
 		hideConnectionModal();
 		stopQuickNewChat();
 		cleanupPage();
