@@ -299,6 +299,7 @@ export function getMessageFileEditRollbacks(node) {
 	const toolCalls = getResolvedToolCalls({
 		reasoningParts: node.reasoningParts,
 		toolCalls: node.toolCalls,
+		revisionTrace: node.revisionTrace,
 	});
 	const rollbacks = [];
 	const seen = new Set();

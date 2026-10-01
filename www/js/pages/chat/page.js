@@ -54,6 +54,7 @@ import { buildPartsWithUpdatedText, getNodeRawTextContent, getNodeTextContent } 
 import { createStreamingMessageController } from './stream-view.js';
 import { htmlToMarkdown } from './clipboard.js';
 import { createChatSessionState } from './session.js';
+import { getResolvedToolCalls } from './reasoning-parts.js';
 
 let chatPageAbort = null;
 const MAX_CONTEXT_COUNT_CACHE_ENTRIES = 128;
@@ -1975,7 +1976,7 @@ async function initChatPage(root, currentRouteGetter, setActiveCallback) {
 		getSettings: () => SettingsStore.get(),
 		onLiveNodeChange: (node) => {
 			uiState.liveGeneratingNode = node;
-			updateApprovalPanelFromToolCalls(node.toolCalls);
+			updateApprovalPanelFromToolCalls(getResolvedToolCalls(node));
 			updateLiveContext(120);
 		},
 		afterRender: () => {

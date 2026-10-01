@@ -113,12 +113,18 @@ export function getResolvedReasoningParts({ reasoning = '', reasoningParts = nul
 	return fallback;
 }
 
-export function getResolvedToolCalls({ reasoningParts = null, toolCalls = null, includeReferenced = true } = {}) {
+export function getResolvedToolCalls({ reasoningParts = null, toolCalls = null, revisionTrace = null, includeReferenced = true } = {}) {
+	const allToolCalls = [
+		...(Array.isArray(toolCalls) ? toolCalls : []),
+		...(Array.isArray(revisionTrace?.modelOutputs)
+			? revisionTrace.modelOutputs.flatMap((phase) => Array.isArray(phase?.toolCalls) ? phase.toolCalls : [])
+			: []),
+	];
 	const resolved = [];
 	const seenIds = new Set();
 	const toolCallMap = new Map();
-	if (Array.isArray(toolCalls)) {
-		for (const toolCall of toolCalls) {
+	if (allToolCalls.length > 0) {
+		for (const toolCall of allToolCalls) {
 			if (!toolCall || typeof toolCall !== 'object') continue;
 			const clonedToolCall = cloneToolCall(toolCall);
 			if (!clonedToolCall) continue;
@@ -144,9 +150,9 @@ export function getResolvedToolCalls({ reasoningParts = null, toolCalls = null, 
 		resolved.push(resolvedToolCall);
 	}
 
-	if (Array.isArray(toolCalls)) {
-		for (const toolCall of toolCalls) {
-			const clonedToolCall = cloneToolCall(toolCall);
+	if (allToolCalls.length > 0) {
+		for (const toolCall of allToolCalls) {
+			const clonedToolCall = cloneToolCall(toolCall?.id ? toolCallMap.get(String(toolCall.id)) : toolCall);
 			if (!clonedToolCall) continue;
 			const toolCallId = String(clonedToolCall.id ?? '');
 			if (toolCallId && seenIds.has(toolCallId)) continue;
