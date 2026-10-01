@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mountModelManager } from '../../www/js/pages/settings/model-manager-section.js';
+import { mountModelManager } from '../../frontend/js/pages/settings/model-manager-section.js';
 
 class Element {
 	constructor() {

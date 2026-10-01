@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import * as Settings from '../../www/js/services/settings.js';
+import * as Settings from '../../frontend/js/services/settings.js';
 
 const originalFetch = globalThis.fetch;
 const originalSetInterval = globalThis.setInterval;

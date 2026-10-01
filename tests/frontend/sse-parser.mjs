@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { streamTask } from '../../www/js/core/http.js';
+import { streamTask } from '../../frontend/js/core/http.js';
 
 const originalFetch = globalThis.fetch;
 try {

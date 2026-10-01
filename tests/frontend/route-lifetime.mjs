@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { loadFragment } from '../../www/js/core/fragment-loader.js';
+import { loadFragment } from '../../frontend/js/core/fragment-loader.js';
 
 const originalFetch = globalThis.fetch;
 const originalDocument = globalThis.document;

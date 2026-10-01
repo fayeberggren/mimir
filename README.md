@@ -5,18 +5,16 @@ A highly personal web interface to give me the information and tools I need all 
 - Password-gated local web UI with encrypted stored chat data and bearer-authenticated APIs
 - AI chat harness with threaded chats, background task streaming, exact context metering, inline tool-call rendering, settings, themes, and model management
 - Supports LM Studio, built-in `llama-server` backends from llama.cpp, HuggingFace GGUF downloads, and a schema-first tool system with pack discovery, approvals, MCP bridging, and bundled calculator, web-search, file-reading, filesystem, sandboxed CLI, weather, and assistant-workspace packs
-- Detailed shipped feature breakdown: [FEATURES.md](FEATURES.md)
+- Detailed shipped feature breakdown: [docs/features.md](docs/features.md)
+- Planned work: [docs/roadmap.md](docs/roadmap.md)
 
 ## Installation
-1. Download the source code
-2. Install the requirements listed below
-3. Build the app
-4. Navigate to `backend/build/` and run the binary there
-- Main Linux build: `mimir`
-- Optional ARM build: `mimir_arm` (only produced when the cross-toolchain is available)
-- `mimir.exe` is also emitted by the current CMake/build setup, but the helper script is Linux-first
-5. In your browser, visit http://127.0.0.1:8080/
-6. On first launch, create a password, then either point the app at LM Studio or use the built-in llama.cpp / model manager settings
+
+1. Download the source code and install the requirements below.
+2. From the repository root, run `./scripts/build.sh`.
+3. Run `./target/release/mimir`.
+4. In your browser, visit http://127.0.0.1:8080/.
+5. Create a password, then configure LM Studio or build a local llama.cpp runtime in Settings.
 
 ## About
 I just wanted a local web interface to do things in.
@@ -27,40 +25,61 @@ I started this part of Mimir because corporations are greedy, want your data, wa
 I just want a place to use AI that is safe, private, and uses the AI to its full potential.
 
 ## Requirements
-- C++23 compatible compiler
-- CMake 3.16+
-- Python 3
-- pkg-config
-- jsoncpp
-- libcurl
-- sqlite3
-- OpenSSL
-- Internet access on first configure/build to fetch `httplib.h`, and when building llama.cpp backends to download llama.cpp source
+
+Mimir's backend lives in `backend/src/` and is written in Rust. The browser frontend in `frontend/` uses HTML, CSS, and JavaScript.
+
+- Stable Rust 1.88 or newer, with Cargo
+- A native C compiler and linker for bundled SQLite
+- Internet access to fetch the Cargo dependencies on the first build
+- Bubblewrap for sandboxed CLI tools on Linux
+- Python 3 for the bundled sandboxed batch calculator
+
+Building a managed llama.cpp runtime also requires CMake, a C++ compiler, and internet access to download the official source release. GPU builds need the corresponding development tools:
+
+- CUDA: NVIDIA CUDA toolkit, including `nvcc`
+- ROCm: ROCm HIP SDK, including `hipcc` and `hipconfig`
+- Vulkan: Vulkan development headers, `glslc`, and SPIRV-Headers
 
 ## Building
-### Recommended
+
+Run the build script from the repository root:
+
 ```bash
-cd backend
 ./scripts/build.sh
 ```
 
-This builds `build/mimir`, `build/mimir.exe`, and, when the aarch64 toolchain plus target OpenSSL libraries are installed, `build/mimir_arm`.
+The script builds `target/release/mimir` using the checked-in Cargo lockfile. It limits parallel jobs based on available memory and CPU cores. Set `CARGO_BUILD_JOBS` to override that limit.
 
-### Manual CMake
+Use `./scripts/build.sh --clean` to rebuild Mimir's artifacts, `--debug` to build `target/debug/mimir`, or `--test` to run the backend tests before building.
+
+To build or test directly with Cargo:
+
 ```bash
-cmake -S backend -B backend/build -DCMAKE_BUILD_TYPE=Release
-cmake --build backend/build --target mimir -j$(nproc)
+cargo build --locked --release --package mimir
+cargo test --locked --package mimir
 ```
 
-### Windows
-There is a Windows target in CMake, but the current helper script is Linux-first.
+The frontend and bundled tool packs are embedded in the binary, so rebuild after changing those files. Linux is the tested platform. Windows, macOS, and cross-compilation are not validated by this build flow.
 
-### Mac
-There is no maintained macOS build guide yet.
+### Upgrade an existing installation
+
+Runtime state defaults to `data/` next to the executable. Moving from `backend/build/mimir` to `target/release/mimir` changes that default directory.
+
+To keep the existing settings, encrypted chats, models, and downloaded runtimes, point the new binary at the old data directory:
+
+```bash
+MIMIR_DATA_DIR="$(pwd)/backend/build/data" ./target/release/mimir
+```
+
+Use the absolute path to your actual data directory if the old executable was installed elsewhere. Stop the previous Mimir process before starting the new one against that directory.
+
+Existing nightly llama.cpp settings migrate to the [official release `v0.5.0`](https://github.com/ggml-org/llama.cpp/releases/tag/v0.5.0). Mimir selects installed runtimes whose recorded official version matches the configured tag. Rebuild each installed backend in Settings to replace its old runtime. Builds stage and test the replacement before installing it; failed or interrupted builds preserve the existing runtime.
+
+Local prompt token counts use llama.cpp's official `/apply-template` and `/tokenize` HTTP endpoints. Counting may start the router and load the selected model, which uses memory and can take time on the first request. Tokenizer sidecar files remain available through the model manager.
 
 ## Configuration
 
-The app creates runtime state next to the binary on first start:
+The app creates runtime state in `data/` next to the binary on first start. Set `MIMIR_DATA_DIR` to use another directory:
 
 - `data/settings.json`
 - `data/mcp.json`
@@ -71,7 +90,7 @@ The app creates runtime state next to the binary on first start:
 Fresh installs bundle system `calculator`, `websearch`, `file_reader`, `filesystem`, `cli`, `weather`, `local_ecosystem`, and `assistant_workspace` packs in `toolpacks/`, alongside the synthetic internal control-plane pack used for deferred tool discovery and schema loading.
 Bundled source packs live under `backend/toolpacks/`, are embedded into the backend binary at build time, and are synced into runtime `toolpacks/` on startup.
 
-The authenticated frontend is restricted to the exact origin `http://127.0.0.1:8080`. Protected `/api/*` and `/mcp` requests are rejected unless `Origin` or `Referer` resolve to that exact frontend base URL. `/health` remains exempt for local startup and smoke checks.
+Protected `/api/*` requests require a frontend origin matching the port selected at startup, using `127.0.0.1`, `localhost`, or the configured listen host. Browser requests to `/mcp` follow the same origin policy; native MCP clients may omit `Origin` and still require bearer authentication. `/health` remains public for startup and smoke checks. Changing the listen host or port takes effect after a restart.
 
 The bundled `websearch` pack stores its crawl/index state under `data/web-search/` and exposes:
 - `search_web` for BM25-ranked local web search with snippets and site filters
@@ -106,7 +125,7 @@ Representative `data/settings.json` keys:
     "aiTitleModel": "",
     "aiTitleSystemPrompt": "Describe the chat in 1-3 words. Output only the title text. No quotes. No explanation.",
     "llamacppBackend": "auto",
-    "llamacppTag": "b8846",
+    "llamacppTag": "v0.5.0",
     "llamacppConcurrentGeneration": true,
     "llamacppMaxConcurrentInstances": 4,
     "llamacppMaxLoadedModels": 2,
@@ -131,10 +150,10 @@ Unless noted otherwise, protected `/api/*` routes and `/mcp` require `Authorizat
 - `GET /api/auth/validate` - Validate a supplied session token and return whether it is still valid (public)
 - `POST /api/auth/reauth` - Verify the panel password again and return a short-lived reauth token for protected settings changes
 
-**Legacy Chat**
-- `POST /api/chat` - Legacy non-streaming LM Studio chat endpoint
+**Chat**
+- `POST /api/chat` - Non-streaming chat endpoint
 - `POST /api/chat/token-count` - Count prompt tokens for a prepared message list or prompt/system-prompt combo
-- `POST /api/chat/stream` - Legacy streaming chat endpoint
+- `POST /api/chat/stream` - Streaming chat endpoint
 - `POST /api/chat/stop` - Stop an active chat stream
 - `POST /api/chat/generate-title` - Generate a title for a chat thread
 
@@ -200,8 +219,7 @@ Unless noted otherwise, protected `/api/*` routes and `/mcp` require `Authorizat
 **MCP (Model Context Protocol)**
 - `GET /api/mcp/tools` - List aggregated tools from all live MCP servers
 - `POST /api/mcp/reload` - Reload `data/mcp.json` configuration
-- `POST /mcp` - Dispatch a JSON-RPC 2.0 request to an MCP server
-- `GET /mcp` - MCP Server-Sent Events (SSE) channel stub
+- `POST /mcp` - MCP 2026-07-28 Streamable HTTP endpoint
 
 ## Attribution
 

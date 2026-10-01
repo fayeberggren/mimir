@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="everforest-harddark-green">
+
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Mimir</title>
+	<link rel="icon" href="favicon.ico" />
+	<link rel="stylesheet" href="css/variables.css" />
+	<link rel="stylesheet" href="css/base.css" />
+	<link rel="stylesheet" href="css/layout.css" />
+	<link rel="stylesheet" href="css/sidebar.css" />
+	<link rel="stylesheet" href="css/content.css" />
+	<link rel="stylesheet" href="css/chat.css" />
+	<link rel="stylesheet" href="css/connection-monitor.css" />
+	<link rel="stylesheet" href="css/settings.css" />
+	<style>
+		html[data-auth-pending="true"],
+		html[data-auth-redirecting="true"] {
+			cursor: progress;
+		}
+
+		html[data-auth-pending="true"] body,
+		html[data-auth-redirecting="true"] body {
+			pointer-events: none;
+			user-select: none;
+		}
+	</style>
+
+	<!--
+		Auth pre-check — runs synchronously before any rendering.
+
+		We cannot do the full async auth check (which includes asking peer tabs
+		via BroadcastChannel) from an inline script, so instead:
+		  1. Apply the saved theme before first paint.
+		  2. Keep the app hidden and non-interactive until boot/main.js either
+		     validates the session or redirects to login.
+	-->
+	<script>
+		(function () {
+			// Apply saved theme before any paint.
+			try {
+				var t = localStorage.getItem('mimir:theme');
+				if (t) document.documentElement.setAttribute('data-theme', t);
+			} catch (_) {}
+
+			document.documentElement.setAttribute('data-auth-pending', 'true');
+			document.documentElement.style.visibility = 'hidden';
+		})();
+	</script>
+
+
+</head>
+
+<body>
+	<aside class="sidebar" id="sidebar">
+		<div class="sidebar-top">
+			<button id="sidebarToggle" class="icon-button fixed-toggle" aria-label="Toggle sidebar"
+				aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar">
+				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+					stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-panel-left-icon lucide-panel-left"
+					aria-hidden="true" focusable="false">
+					<rect width="18" height="18" x="3" y="3" rx="2"></rect>
+					<path d="M9 3v18"></path>
+				</svg>
+			</button>
+			<button id="quickNewChat" class="icon-button fixed-toggle quick-new-chat" aria-label="New chat"
+				title="New chat" type="button">
+				<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+					stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+					aria-hidden="true" focusable="false">
+					<path d="M12 5v14M5 12h14" />
+				</svg>
+			</button>
+			<div class="brand">Mimir</div>
+		</div>
+		<div class="sidebar-inner">
+			<div class="sidebar-search" role="search">
+				<span class="search-icon" aria-hidden="true">
+					<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50" focusable="false" aria-hidden="true">
+						<path fill="currentColor"
+							d="M 21 3 C 11.601563 3 4 10.601563 4 20 C 4 29.398438 11.601563 37 21 37 C 24.355469 37 27.460938 36.015625 30.09375 34.34375 L 42.375 46.625 L 46.625 42.375 L 34.5 30.28125 C 36.679688 27.421875 38 23.878906 38 20 C 38 10.601563 30.398438 3 21 3 Z M 21 7 C 28.199219 7 34 12.800781 34 20 C 34 27.199219 28.199219 33 21 33 C 13.800781 33 8 27.199219 8 20 C 8 12.800781 13.800781 7 21 7 Z">
+						</path>
+					</svg>
+				</span>
+				<input id="sidebarSearch" type="search" placeholder="Search pages" aria-label="Search pages"
+					autocomplete="off" />
+			</div>
+			<nav class="nav">
+				<div class="nav-group" data-nav-group="ai-chat">
+					<button class="nav-group-toggle" aria-expanded="true" aria-controls="ai-chat-list">
+						<span class="nav-icon" aria-hidden="true">
+							<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+								stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bot-icon lucide-bot">
+								<path d="M12 8V4H8"/>
+								<rect width="16" height="12" x="4" y="8" rx="2"/>
+								<path d="M2 14h2"/>
+								<path d="M20 14h2"/>
+								<path d="M15 13v2"/>
+								<path d="M9 13v2"/>
+							</svg>
+						</span>
+						<span class="nav-label">Chat</span>
+						<span class="nav-chevron" aria-hidden="true">
+							<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+								stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+								<path d="m6 9 6 6 6-6" />
+							</svg>
+						</span>
+					</button>
+					<div class="nav-group-content" id="ai-chat-list">
+						<a href="#pages/ai-chat.html" data-route data-new-chat class="nav-subitem nav-new-chat">
+							<span class="nav-subicon" aria-hidden="true">
+								<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+									stroke="currentColor" stroke-width="2" stroke-linecap="round"
+									stroke-linejoin="round">
+									<path d="M12 5v14M5 12h14" />
+								</svg>
+							</span>
+							<span class="nav-label">New Chat</span>
+						</a>
+						<div class="nav-chat-list" id="savedChatsList"></div>
+					</div>
+				</div>
+			</nav>
+			<div class="sidebar-bottom">
+				<!--
+					Lock button.
+					Calls logout() in app.js which:
+					  - Clears the session key in this tab
+					  - Broadcasts key-revoke to all other open tabs
+					  - Redirects all tabs to login.html
+				-->
+				<button id="logoutBtn" type="button"
+					title="Lock panel"
+					aria-label="Lock panel">
+					<span class="nav-icon" aria-hidden="true">
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
+							fill="none" stroke="currentColor" stroke-width="2"
+							stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lock-keyhole-open-icon lucide-lock-keyhole-open" focusable="false">
+							<circle cx="12" cy="16" r="1"/>
+							<rect width="18" height="12" x="3" y="10" rx="2"/>
+							<path d="M7 10V7a5 5 0 0 1 9.33-2.5"/>
+						</svg>
+					</span>
+					<span class="nav-label">Lock</span>
+				</button>
+
+				<a href="#pages/settings.html" data-route>
+					<span class="nav-icon" aria-hidden="true">
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+							stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings2-icon lucide-settings-2" focusable="false" aria-hidden="true">
+							<path d="M14 17H5"/>
+							<path d="M19 7h-9"/>
+							<circle cx="17" cy="17" r="3"/>
+							<circle cx="7" cy="7" r="3"/>
+						</svg>
+					</span>
+					<span class="nav-label">Settings</span>
+				</a>
+			</div>
+		</div>
+	</aside>
+	<main id="content" class="content" data-fragment="main"></main>
+	<!-- App Scripts -->
+	<script type="module" src="js/app.js?v=2"></script>
+	<script src="js/browser-detect.js?v=2"></script>
+</body>
+
+</html>

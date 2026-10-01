@@ -5,6 +5,7 @@
 # Build dir
 backend/build/
 backend/build-arm/
+target/
 
 # Test dir
 testing/

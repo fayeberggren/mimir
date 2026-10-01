@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { mountAiSection } from '../../www/js/pages/settings/ai-section.js';
-import { mountLlamacppSection } from '../../www/js/pages/settings/llamacpp-section.js';
+import { mountAiSection } from '../../frontend/js/pages/settings/ai-section.js';
+import { mountLlamacppSection } from '../../frontend/js/pages/settings/llamacpp-section.js';
 
 const numericInputs = new Map([
 	['#temperature-input', { value: '0' }],

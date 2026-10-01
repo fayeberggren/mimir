@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getResolvedToolCalls } from '../../www/js/pages/chat/reasoning-parts.js';
+import { getResolvedToolCalls } from '../../frontend/js/pages/chat/reasoning-parts.js';
 
 const phaseCall = { id: 'approval-phase', status: 'waiting_approval', approval: { id: 'approval' } };
 const phaseNode = { revisionTrace: { modelOutputs: [{ id: 'evidence', toolCalls: [phaseCall] }] } };

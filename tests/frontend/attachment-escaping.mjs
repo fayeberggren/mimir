@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { buildContentContainer } from '../../www/js/pages/chat/thread-view.js';
-import { InlineAttachmentManager } from '../../www/js/pages/chat/attachments.js';
+import { buildContentContainer } from '../../frontend/js/pages/chat/thread-view.js';
+import { InlineAttachmentManager } from '../../frontend/js/pages/chat/attachments.js';
 
 class FakeElement {
 	constructor(tagName) {

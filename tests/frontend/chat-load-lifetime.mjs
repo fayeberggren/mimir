@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createNewChat, deleteChat, ensureChatLoaded, getChatById, getChats, loadChats, saveChatsAwaitable } from '../../www/js/pages/chat/repository.js';
+import { createNewChat, deleteChat, ensureChatLoaded, getChatById, getChats, loadChats, saveChatsAwaitable } from '../../frontend/js/pages/chat/repository.js';
 
 const originalFetch = globalThis.fetch;
 const pending = new Map();

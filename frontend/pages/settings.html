@@ -1,0 +1,466 @@
+<section data-fragment="main" class="settings-page">
+    <header class="page-header" aria-label="Page header">
+        <div class="page-chip" aria-hidden="true">
+            <span class="icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings2-icon lucide-settings-2" focusable="false" aria-hidden="true">
+                    <path d="M14 17H5"/>
+                    <path d="M19 7h-9"/>
+                    <circle cx="17" cy="17" r="3"/>
+                    <circle cx="7" cy="7" r="3"/>
+                </svg>
+            </span>
+            <span>Settings</span>
+        </div>
+    </header>
+
+    <section class="card" aria-labelledby="lmstudio-title">
+        <h2 class="card-title" id="lmstudio-title">LM Studio</h2>
+        <div class="option-row">
+            <label for="lmstudio-url-input">Server URL</label>
+            <div class="input-group">
+                <input id="lmstudio-url-input" class="text-input settings-input-grow" type="text" placeholder="http://localhost:1234" autocomplete="off" spellcheck="false" />
+                <span id="lmstudio-status" class="badge settings-badge-shrink">—</span>
+                <button type="button" id="refresh-lmstudio-status" class="btn">Test</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="app-backend-title">
+        <h2 class="card-title" id="app-backend-title">Application Backend</h2>
+        <div class="option-row settings-single-column">
+            <span id="app-backend-status" class="option-hint settings-note-full">Loading backend status…</span>
+        </div>
+        <div class="option-row settings-single-column">
+            <span class="option-hint settings-note-full">Restart relaunches the full backend process and returns you to login. Stop shuts the app down until you launch it again.</span>
+        </div>
+        <div class="input-group settings-top-gap">
+            <button type="button" id="restart-app-backend" class="btn btn-primary">Restart Backend</button>
+            <button type="button" id="stop-app-backend" class="btn btn-danger">Stop Backend</button>
+            <span id="app-backend-action-status" class="option-hint settings-status-inline"></span>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="security-title">
+        <h2 class="card-title" id="security-title">Security</h2>
+        <div class="option-row">
+            <label for="panel-login-rate-limit">Panel Login Attempts / Minute</label>
+            <input id="panel-login-rate-limit" class="settings-number-wide" type="number" min="1" max="1000" step="1" value="5" />
+        </div>
+        <div class="input-group settings-top-gap">
+            <button type="button" id="save-security-settings" class="btn btn-primary">Save</button>
+            <span id="security-settings-status" class="option-hint settings-status-inline"></span>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="ai-behaviour-title">
+        <h2 class="card-title" id="ai-behaviour-title">AI Behaviour</h2>
+        <div class="option-row">
+            <label for="default-model-input">Default Model</label>
+            <input id="default-model-input" class="text-input" type="text" placeholder="e.g. lmstudio::llama-3-8b-instruct" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="option-row">
+            <label for="temperature-input">Temperature</label>
+            <div class="input-group settings-slider-group">
+                <input id="temperature-slider" type="range" min="0" max="2" step="0.01" value="0.7" />
+                <input id="temperature-input" class="settings-number-compact" type="number" min="0" max="2" step="0.01" value="0.7" />
+            </div>
+        </div>
+        <div class="option-row">
+            <label for="max-tokens-input">Max Output Tokens</label>
+            <input id="max-tokens-input" class="settings-number-wide" type="number" min="256" max="131072" step="256" value="8192" />
+        </div>
+        <div class="option-row">
+            <label id="chat-response-mode-label">Response Mode</label>
+            <div id="chat-response-mode" class="settings-segmented" role="radiogroup" aria-labelledby="chat-response-mode-label">
+                <label class="settings-segmented-option selected">
+                    <input id="chat-response-mode-fast" type="radio" name="chat-response-mode" value="fast" checked />
+                    <span>Fast answer</span>
+                </label>
+                <label class="settings-segmented-option">
+                    <input id="chat-response-mode-live" type="radio" name="chat-response-mode" value="live" />
+                    <span>Live revision</span>
+                </label>
+            </div>
+        </div>
+        <div class="option-row settings-top-gap">
+            <span class="settings-section-label">Message Timestamps</span>
+        </div>
+        <div class="option-row settings-indent">
+            <span>24-hour clock</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="message-timestamps-24-hour" type="checkbox" checked />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row">
+            <label for="system-prompt-input">System Prompt</label>
+            <textarea id="system-prompt-input" class="system-prompt-input" rows="6"></textarea>
+        </div>
+        <div class="option-row">
+            <span class="settings-section-label">Token Highlighting</span>
+            <span class="option-hint">Colour-code tokens by confidence — green (certain), yellow (moderate), red (uncertain)</span>
+        </div>
+        <div class="option-row settings-indent">
+            <span>High confidence (≥80%)</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="logprob-highlight-high" type="checkbox" />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row settings-indent">
+            <span>Medium confidence (50-80%)</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="logprob-highlight-medium" type="checkbox" />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row settings-indent">
+            <span>Low confidence (&lt;50%)</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="logprob-highlight-low" type="checkbox" checked />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row">
+            <span class="settings-section-label">Include Logprobs in Chat History</span>
+            <span class="option-hint">Show token confidence levels to the AI as part of conversation context</span>
+        </div>
+        <div class="option-row settings-indent">
+            <span>High confidence (≥80%)</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="logprob-history-high" type="checkbox" />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row settings-indent">
+            <span>Medium confidence (50-80%)</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="logprob-history-medium" type="checkbox" />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row settings-indent">
+            <span>Low confidence (&lt;50%)</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="logprob-history-low" type="checkbox" />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row settings-top-gap">
+            <span class="settings-section-label">AI-Generated Chat Titles</span>
+            <span class="option-hint">Automatically generate descriptive titles for new chats using AI</span>
+        </div>
+        <div class="option-row settings-indent">
+            <span>Enable AI titles</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="ai-title-enabled" type="checkbox" checked />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row settings-indent">
+            <label for="ai-title-model-input">Title Model (leave empty to use chat model)</label>
+            <input id="ai-title-model-input" class="text-input settings-input-grow" type="text" placeholder="e.g. lmstudio::qwen3-2b (empty = use chat model)" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="option-row settings-indent">
+            <label for="ai-title-system-prompt-input">Title System Prompt</label>
+            <textarea id="ai-title-system-prompt-input" class="system-prompt-input" rows="4"></textarea>
+        </div>
+        <div class="option-row settings-top-gap">
+            <span class="settings-section-label">AI-Generated Research Plans</span>
+            <span class="option-hint">Generate the preview header and task list before a research run starts</span>
+        </div>
+        <div class="option-row settings-indent">
+            <label for="ai-research-planner-system-prompt-input">Research Planner System Prompt</label>
+            <textarea id="ai-research-planner-system-prompt-input" class="system-prompt-input" rows="7"></textarea>
+        </div>
+        <div class="input-group settings-top-gap">
+            <button type="button" id="save-ai-settings" class="btn btn-primary">Save</button>
+            <span id="ai-settings-status" class="option-hint settings-status-inline"></span>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="tools-title">
+        <h2 class="card-title" id="tools-title">Tools</h2>
+        <div class="option-row">
+            <label for="ai-tools-working-directory-input">Default Working Directory</label>
+            <input id="ai-tools-working-directory-input" class="text-input settings-input-grow" type="text" placeholder="~/projects" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="option-row settings-single-column">
+            <span class="option-hint settings-note-full">Starting directory for AI filesystem, file-reading, and file-edit tools. Leave it blank to reset to your home directory.</span>
+        </div>
+        <div class="option-row settings-top-gap">
+            <label for="weather-location-input">Weather Location</label>
+            <input id="weather-location-input" class="text-input settings-input-grow" type="text" placeholder="City, region, or postal code" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="option-row settings-single-column">
+            <span class="option-hint settings-note-full">Used by the read-only weather tool. Leave blank to make the tool return a configuration error.</span>
+        </div>
+        <div class="option-row">
+            <label for="weather-measurement-system">Weather Units</label>
+            <select id="weather-measurement-system" class="settings-select-compact">
+                <option value="metric">Metric</option>
+                <option value="imperial">Imperial</option>
+                <option value="mixed">Mixed</option>
+                <option value="custom">Custom</option>
+            </select>
+        </div>
+        <div id="weather-custom-units" class="settings-weather-custom" hidden>
+            <label>
+                <span>Temperature</span>
+                <select id="weather-unit-temperature" class="settings-select-compact">
+                    <option value="celsius">Celsius</option>
+                    <option value="fahrenheit">Fahrenheit</option>
+                </select>
+            </label>
+            <label>
+                <span>Wind Speed</span>
+                <select id="weather-unit-wind-speed" class="settings-select-compact">
+                    <option value="kmh">km/h</option>
+                    <option value="ms">m/s</option>
+                    <option value="mph">mph</option>
+                    <option value="kn">knots</option>
+                </select>
+            </label>
+            <label>
+                <span>Precipitation</span>
+                <select id="weather-unit-precipitation" class="settings-select-compact">
+                    <option value="mm">Millimetres</option>
+                    <option value="inch">Inches</option>
+                </select>
+            </label>
+        </div>
+        <div class="input-group settings-top-gap">
+            <button type="button" id="save-tool-settings" class="btn btn-primary">Save</button>
+            <span id="tool-settings-status" class="option-hint settings-status-inline"></span>
+        </div>
+        <div class="option-row">
+            <span class="settings-section-label">Sandbox Health</span>
+            <span id="tool-sandbox-health" class="option-hint">Loading…</span>
+        </div>
+        <div class="input-group settings-top-gap">
+            <button type="button" id="reload-tool-packs" class="btn btn-primary">Reload Packs</button>
+            <span id="tool-packs-status" class="option-hint settings-status-inline"></span>
+        </div>
+        <div id="tool-packs-list" class="settings-tools-stack settings-top-gap">
+            <div class="settings-placeholder">Loading tool packs…</div>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="llamacpp-backend-title">
+        <h2 class="card-title" id="llamacpp-backend-title">Hardware Backend</h2>
+
+        <div class="settings-active-backend">
+            <span class="settings-active-label-prefix">Active:</span>
+            <span id="llamacpp-active-backend-label" class="settings-active-label">—</span>
+        </div>
+
+        <div class="option-row">
+            <label id="backend-selector-label">Preference</label>
+            <div id="llamacpp-backend-selector" class="settings-backend-selector" role="radiogroup" aria-labelledby="backend-selector-label">
+                <span id="llamacpp-backend-loading" class="settings-muted-note">Loading…</span>
+            </div>
+        </div>
+
+        <div class="option-row">
+            <label for="llamacpp-tag-input">llama.cpp Tag</label>
+            <input id="llamacpp-tag-input" class="text-input settings-number-tag" type="text" value="v0.5.0" placeholder="e.g. v0.5.0" autocomplete="off" spellcheck="false" />
+        </div>
+
+        <div class="input-group settings-top-gap">
+            <button type="button" id="save-llamacpp-backend" class="btn btn-primary">Apply</button>
+            <span id="llamacpp-backend-save-status" class="option-hint settings-status-inline"></span>
+        </div>
+
+        <div id="llamacpp-build-progress" class="settings-build-progress" hidden>
+            <div class="settings-build-progress-head">
+                <span id="llamacpp-build-progress-label" class="settings-build-progress-label">Building…</span>
+                <span id="llamacpp-build-progress-pct" class="settings-build-progress-pct"></span>
+            </div>
+            <div class="settings-build-progress-track">
+                <div id="llamacpp-build-progress-bar" class="settings-build-progress-bar"></div>
+            </div>
+            <div id="llamacpp-build-log-tail" class="settings-build-log"></div>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="llamacpp-title">
+        <h2 class="card-title" id="llamacpp-title">llama.cpp</h2>
+
+        <div class="option-row">
+            <span>Flash Attention</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="llamacpp-flash-attn" type="checkbox" checked />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row settings-single-column">
+            <span class="option-hint settings-warning">Warning: can cause severe output quality degradation (garbled/grammatically incorrect text) with certain models like Qwen 3.5. Disable if you notice nonsensical output.</span>
+        </div>
+        <div class="option-row">
+            <span>KV Cache Reuse</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="llamacpp-kv-cache-reuse" type="checkbox" checked />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-eval-batch-size">Eval Batch Size</label>
+            <input id="llamacpp-eval-batch-size" class="settings-number-wide" type="number" min="64" max="16384" step="64" value="2048" />
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-ctx-size">Context Size</label>
+            <input id="llamacpp-ctx-size" class="settings-number-wide" type="number" min="0" max="524288" step="512" value="0" />
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-keep-alive-slider">Time to Unload</label>
+            <div class="input-group settings-slider-group">
+                <input id="llamacpp-keep-alive-slider" type="range" min="0" max="31" step="1" value="5" />
+                <span id="llamacpp-keep-alive-display" class="settings-keepalive-display">5 mins</span>
+            </div>
+        </div>
+        <div class="option-row">
+            <span>Concurrent Generation</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input id="llamacpp-concurrent-generation" type="checkbox" />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row settings-single-column">
+            <span class="option-hint settings-note-full">Allow the managed llama.cpp router to serve multiple generations at once. Disable to force the router down to a single request slot.</span>
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-parallel-slots">Parallel Requests</label>
+            <input id="llamacpp-parallel-slots" class="settings-number-wide" type="number" min="1" max="64" step="1" value="4" />
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-max-loaded-models">Max Loaded Models</label>
+            <input id="llamacpp-max-loaded-models" class="settings-number-wide" type="number" min="0" max="64" step="1" value="2" />
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-gpu-layers">GPU Layers</label>
+            <input id="llamacpp-gpu-layers" class="settings-number-wide" type="number" min="0" max="999" step="1" value="0" />
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-kv-cache-type">KV Cache Quantisation</label>
+            <select id="llamacpp-kv-cache-type" class="text-input settings-select-compact">
+                <option value="f16">F16 (Default)</option>
+                <option value="q8_0">Q8_0 (8-bit)</option>
+                <option value="q4_0">Q4_0 (4-bit)</option>
+            </select>
+        </div>
+        <div class="option-row">
+            <label>CPU Threads</label>
+            <div class="settings-threads-grid">
+                <div>
+                    <label for="llamacpp-threads" class="settings-thread-field-label">Generation</label>
+                    <div><input id="llamacpp-threads" class="settings-thread-field-input" type="number" min="0" max="256" step="1" value="0" /></div>
+                </div>
+                <div>
+                    <label for="llamacpp-threads-batch" class="settings-thread-field-label">Batch</label>
+                    <div><input id="llamacpp-threads-batch" class="settings-thread-field-input" type="number" min="0" max="256" step="1" value="0" /></div>
+                </div>
+            </div>
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-top-p">Top-P</label>
+            <div class="input-group settings-slider-group">
+                <input id="llamacpp-top-p-slider" type="range" min="0" max="1" step="0.01" value="0.9" />
+                <input id="llamacpp-top-p" class="settings-number-compact" type="number" min="0" max="1" step="0.01" value="0.9" />
+            </div>
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-min-p">Min-P</label>
+            <div class="input-group settings-slider-group">
+                <input id="llamacpp-min-p-slider" type="range" min="0" max="1" step="0.01" value="0.05" />
+                <input id="llamacpp-min-p" class="settings-number-compact" type="number" min="0" max="1" step="0.01" value="0.05" />
+            </div>
+        </div>
+        <div class="option-row">
+            <label for="llamacpp-repeat-penalty">Repetition Penalty</label>
+            <div class="input-group settings-slider-group">
+                <input id="llamacpp-repeat-penalty-slider" type="range" min="1" max="2" step="0.01" value="1.15" />
+                <input id="llamacpp-repeat-penalty" class="settings-number-compact" type="number" min="1" max="2" step="0.01" value="1.15" />
+            </div>
+        </div>
+        <div class="input-group settings-top-gap">
+            <button type="button" id="save-llamacpp-settings" class="btn btn-primary">Save</button>
+            <span id="llamacpp-settings-status" class="option-hint settings-status-inline"></span>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="model-manager-title">
+        <h2 class="card-title" id="model-manager-title">Model Manager</h2>
+
+        <!-- Search -->
+        <div class="option-row">
+            <label for="hf-search-input">Search HuggingFace</label>
+            <div class="input-group">
+                <input id="hf-search-input" class="text-input" type="text" placeholder="e.g. Qwen3 GGUF" autocomplete="off" spellcheck="false" />
+                <button type="button" id="hf-search-btn" class="btn">Search</button>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="option-row">
+            <span>Image support</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input type="checkbox" id="hf-filter-image" />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+        <div class="option-row">
+            <span>Audio support</span>
+            <label class="toggle-switch settings-toggle-fit">
+                <input type="checkbox" id="hf-filter-audio" />
+                <span class="toggle-track"></span>
+            </label>
+        </div>
+
+        <!-- Sort -->
+        <div class="option-row">
+            <label for="hf-sort-select">Sort by</label>
+            <select id="hf-sort-select" class="text-input settings-sort-select">
+                <option value="downloads">Downloads</option>
+                <option value="likes">Likes</option>
+                <option value="trending">Trending</option>
+                <option value="createdAt">Created At</option>
+            </select>
+        </div>
+
+        <!-- Status -->
+        <div id="hf-search-status" class="option-hint"></div>
+
+        <!-- Search Results -->
+        <details class="settings-detail-block" open>
+            <summary class="settings-summary">Search Results</summary>
+            <div id="hf-results-list" class="settings-list-stack">
+                <div class="settings-placeholder">Search for models to download</div>
+            </div>
+        </details>
+
+        <!-- Local Models -->
+        <details class="settings-detail-block" open>
+            <summary class="settings-summary">Local Models</summary>
+            <div id="hf-local-models-list" class="settings-list-stack">
+                <div class="settings-placeholder">Loading…</div>
+            </div>
+        </details>
+    </section>
+
+    <section class="card" aria-labelledby="theme-title">
+        <h2 class="card-title" id="theme-title">Theme</h2>
+        <div class="option-row">
+            <label id="palette-label">Palette</label>
+            <div class="palette-list" data-palette-list role="radiogroup" aria-labelledby="palette-label"></div>
+        </div>
+        <div class="option-row">
+            <label id="flavour-label">Variant</label>
+            <div class="flavour-list" data-flavour-list role="radiogroup" aria-labelledby="flavour-label"></div>
+        </div>
+        <div class="option-row">
+            <label id="accent-label">Accent</label>
+            <div class="accent-grid" data-accent-grid role="radiogroup" aria-labelledby="accent-label"></div>
+        </div>
+    </section>
+</section>
