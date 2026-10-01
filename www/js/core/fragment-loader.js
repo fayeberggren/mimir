@@ -39,8 +39,9 @@ export async function loadFragment(url, options = {}) {
 		? options
 		: options?.prepareFragment;
 	if (typeof prepareFragment === 'function') {
-		await prepareFragment(fragment);
+		await prepareFragment(fragment, controller.signal);
 	}
+	if (controller.signal.aborted) return null;
 	const outlet = getOutlet();
 	if (!outlet) throw new Error('Fragment outlet not found');
 	outlet.replaceWith(fragment);
