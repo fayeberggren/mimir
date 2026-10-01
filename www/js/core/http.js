@@ -84,7 +84,7 @@ export async function submitGenerationTask(payload, options = {}) {
 }
 
 export async function getTaskStatus(taskId) {
-	return requestJson(`/tasks/${taskId}`);
+	return requestJson(`/tasks/${encodeURIComponent(taskId)}`);
 }
 
 function emitSseFrame(frame, onChunk, onDone) {
@@ -103,12 +103,14 @@ function emitSseFrame(frame, onChunk, onDone) {
 		return true;
 	}
 
+	let parsed;
 	try {
-		const parsed = JSON.parse(payload);
-		onChunk(parsed);
+		parsed = JSON.parse(payload);
 	} catch {
 		// Ignore malformed SSE frames.
+		return false;
 	}
+	onChunk(parsed);
 	return false;
 }
 
@@ -133,21 +135,19 @@ async function streamEventEndpoint(endpoint, resumeOffset, onChunk, signal = nul
 			const { value, done } = await reader.read();
 			buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
 
-			let frameEnd = buffer.indexOf('\n\n');
-			while (frameEnd !== -1) {
-				const frame = buffer.slice(0, frameEnd);
-				buffer = buffer.slice(frameEnd + 2);
+			let delimiter = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
+			while (delimiter) {
+				const frame = buffer.slice(0, delimiter.index);
+				buffer = buffer.slice(delimiter.index + delimiter[0].length);
 				if (emitSseFrame(frame, onChunk, onDone)) {
 					await reader.cancel().catch(() => {});
 					return;
 				}
-				frameEnd = buffer.indexOf('\n\n');
+				delimiter = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
 			}
 
 			if (done) {
-				if (buffer.trim()) {
-					emitSseFrame(buffer, onChunk, onDone);
-				}
+				if (buffer.trim() && emitSseFrame(buffer, onChunk, onDone)) return;
 				const status = statusLoader ? await statusLoader().catch(() => null) : null;
 				const taskStatus = status?.status || '';
 				if (taskStatus === 'failed') {
@@ -162,12 +162,15 @@ async function streamEventEndpoint(endpoint, resumeOffset, onChunk, signal = nul
 			throw new DOMException('Aborted', 'AbortError');
 		}
 		throw error;
+	} finally {
+		await reader.cancel().catch(() => {});
+		reader.releaseLock();
 	}
 }
 
 export async function streamTask(taskId, resumeOffset, onChunk, signal = null, onDone = null) {
 	return streamEventEndpoint(
-		`/tasks/${taskId}/stream`,
+		`/tasks/${encodeURIComponent(taskId)}/stream`,
 		resumeOffset,
 		onChunk,
 		signal,
