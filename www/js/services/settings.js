@@ -39,8 +39,11 @@ const _subscribers = new Set();
 /** ID returned by setInterval so we can cancel polling */
 let _pollTimerId = null;
 
-/** Timestamp of the last successful save – used to suppress false-positive poll notifications */
-let _lastSaveAt = 0;
+let _saveQueue = Promise.resolve();
+let _pendingSaves = 0;
+let _revision = 0;
+let _pollGeneration = 0;
+let _pollInFlight = false;
 
 const POLL_INTERVAL_MS = 10_000; // check for external file edits every 10 s
 
@@ -100,12 +103,23 @@ export function get() {
  * @returns {Promise<Object>} The updated settings object returned by the backend
  */
 export async function save(patch, options = {}) {
-    const merged = { ..._cache, ...patch };
-    const updated = await updateSettings(merged, options);
-    _cache = updated ?? merged;
-    _lastSaveAt = Date.now();
-    _notify();
-    return _cache;
+    _pendingSaves++;
+    _revision++;
+    const operation = async () => {
+        await init();
+        const merged = { ..._cache, ...patch };
+        const updated = await updateSettings(merged, options);
+        _cache = updated ?? merged;
+        _notify();
+        return _cache;
+    };
+    const pending = _saveQueue.then(operation);
+    _saveQueue = pending.catch(() => {});
+    try {
+        return await pending;
+    } finally {
+        _pendingSaves--;
+    }
 }
 
 /**
@@ -129,17 +143,27 @@ export function subscribe(fn) {
  */
 export function startPolling() {
     if (_pollTimerId !== null) return;
+    const generation = ++_pollGeneration;
     _pollTimerId = setInterval(async () => {
-        // Suppress polls that fire within 2 s of a save we initiated (avoids echo)
-        if (Date.now() - _lastSaveAt < 2_000) return;
+        if (_pollInFlight || _pendingSaves > 0) return;
+        _pollInFlight = true;
+        const revision = _revision;
         try {
             const fresh = await getSettings();
-            if (fresh && _changed(_cache, fresh)) {
+            if (generation === _pollGeneration && revision === _revision && fresh && _changed(_cache, fresh)) {
                 _cache = fresh;
                 _notify();
             }
         } catch {
             // Network might be briefly unavailable – silently skip
+        } finally {
+            _pollInFlight = false;
         }
     }, POLL_INTERVAL_MS);
+}
+
+export function stopPolling() {
+    if (_pollTimerId !== null) clearInterval(_pollTimerId);
+    _pollTimerId = null;
+    _pollGeneration++;
 }
