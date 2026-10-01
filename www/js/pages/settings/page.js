@@ -220,8 +220,9 @@ function linkSliderAndNumber(sl, num, min, max) {
 }
 
 let _buildPollId = null, _buildLogOffset = 0;
+const settingsControllers = new WeakMap();
 
-async function startBuildInSettings(root, backend, tag, btn) {
+async function startBuildInSettings(root, backend, tag, btn, backendSection) {
 	const progressArea = root.querySelector('#llamacpp-build-progress');
 	const labelEl      = root.querySelector('#llamacpp-build-progress-label');
 	const pctEl        = root.querySelector('#llamacpp-build-progress-pct');
@@ -298,7 +299,10 @@ async function startBuildInSettings(root, backend, tag, btn) {
 
 	if (_buildPollId) { clearInterval(_buildPollId); _buildPollId = null; }
 
-	_buildPollId = setInterval(async () => {
+	let polling = false;
+	const pollId = setInterval(async () => {
+		if (polling) return;
+		polling = true;
 		try {
 			const [lr, sr] = await Promise.all([
 				fetch(`/api/llamacpp/build/log?lines=${BUILD_LOG_LINES}&offset=${_buildLogOffset}`),
@@ -322,7 +326,8 @@ async function startBuildInSettings(root, backend, tag, btn) {
 
 			updateProgressUi(st);
 			if (!st.running && st.done) {
-				clearInterval(_buildPollId); _buildPollId = null;
+				clearInterval(pollId);
+				if (_buildPollId === pollId) _buildPollId = null;
 				if (st.success) {
 					try {
 						await fetch('/api/llamacpp/backend', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ backend }) });
@@ -413,7 +418,9 @@ async function startBuildInSettings(root, backend, tag, btn) {
 				}
 			}
 		} catch {}
+		finally { polling = false; }
 	}, 1500);
+	_buildPollId = pollId;
 }
 
 async function initBackendSelector(root, backendSection) {
@@ -433,6 +440,7 @@ async function initBackendSelector(root, backendSection) {
 		const res = await fetch('/api/llamacpp/backend');
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 		data = await res.json();
+		if (settingsControllers.get(root)?.signal.aborted) return;
 	} catch (err) {
 		loading.textContent = `Could not load backend info: ${err.message}`;
 		if (activeLabel) activeLabel.textContent = 'unknown';
@@ -476,7 +484,7 @@ async function initBackendSelector(root, backendSection) {
 			btn.style.cssText = 'font-size:0.85rem;padding:6px 12px;';
 			btn.addEventListener('click', () => {
 				btn.disabled = true; btn.textContent = 'Building...'; btn.style.color = '';
-				startBuildInSettings(root, backend, tagInput?.value?.trim() || tag, btn).catch(() => { btn.disabled = false; btn.textContent = btn._origText; });
+				startBuildInSettings(root, backend, tagInput?.value?.trim() || tag, btn, backendSection).catch(() => { btn.disabled = false; btn.textContent = btn._origText; });
 			});
 			row.appendChild(btn);
 
@@ -520,46 +528,33 @@ async function initBackendSelector(root, backendSection) {
 	}
 
 	backendSection.select(setting);
-	container.addEventListener('change', (e) => {
-		if (e.target.name !== 'llamacpp-backend') return;
-		container.querySelectorAll('input[name="llamacpp-backend"]').forEach(r => {
-			r.checked = false;
-			const t = r.closest('.flavour-tile');
-			if (t) {
-				t.classList.remove('selected');
-				t.setAttribute('aria-checked', 'false');
-			}
-		});
-		const target = e.target;
-		target.checked = true;
-		const t = target.closest('.flavour-tile');
-		if (t) {
-			t.classList.add('selected');
-			t.setAttribute('aria-checked', 'true');
-		}
-	});
 
 	const pending = consumePendingBuild();
 	if (pending) {
 		const { backend: pb, tag: pt } = pending;
 		const matchBtn = [...container.children].map(row => ({ radio: row.querySelector(`input[value="${pb}"]`), btn: row.querySelector('button') })).filter(x => x.radio && x.btn).map(x => x.btn)[0];
-		if (matchBtn) { matchBtn.disabled = true; matchBtn.textContent = 'Building...'; await startBuildInSettings(root, pb, pt, matchBtn); }
-		else await startBuildInSettings(root, pb, pt, null);
+		if (matchBtn) { matchBtn.disabled = true; matchBtn.textContent = 'Building...'; await startBuildInSettings(root, pb, pt, matchBtn, backendSection); }
+		else await startBuildInSettings(root, pb, pt, null, backendSection);
 	}
-
-	window.addEventListener('mimir:checkPendingBuild', async () => {
-		const p = consumePendingBuild(); if (p) await initBackendSelector(root, backendSection);
-	}, { once: true });
 	return data;
 }
 
 function initSettingsPage(root) {
 	if (!root) return;
+	settingsControllers.get(root)?.abort();
+	const controller = new AbortController();
+	settingsControllers.set(root, controller);
 	root.dataset.appBackendBusy = 'false';
 
 	const aiSection = mountAiSection(root);
 	const toolsSection = mountToolsSection(root);
 	const backendSection = mountBackendSection(root);
+	root.querySelector('#llamacpp-backend-selector')?.addEventListener('change', (event) => {
+		if (event.target.name === 'llamacpp-backend') backendSection.select(event.target.value);
+	}, { signal: controller.signal });
+	window.addEventListener('mimir:checkPendingBuild', () => {
+		initBackendSelector(root, backendSection).catch(console.warn);
+	}, { signal: controller.signal });
 	const llamacppSection = mountLlamacppSection(root, backendSection);
 	const securitySection = mountSecuritySection(root);
 
@@ -769,6 +764,7 @@ function initSettingsPage(root) {
 	});
 	const obs = new MutationObserver(() => {
 		if (!document.body.contains(root)) {
+			controller.abort();
 			unsub();
 			obs.disconnect();
 			window.clearInterval(appBackendStatusPollId);
@@ -916,6 +912,7 @@ function initSettingsPage(root) {
 
 	if (!SettingsStore.get()) {
 		SettingsStore.init().then((s) => {
+			if (controller.signal.aborted) return;
 			aiSection.populate(s);
 			toolsSection.populate(s);
 			llamacppSection.populate(s);
@@ -925,6 +922,7 @@ function initSettingsPage(root) {
 	}
 
 	return () => {
+		controller.abort();
 		unsub();
 		aiSection.dispose?.();
 		obs.disconnect();
