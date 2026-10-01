@@ -149,19 +149,22 @@ export async function ensureChatLoaded(chatId, options = {}) {
 	}
 
 	const loaded = await getChatData(chatId);
+	const currentIndex = getChatIndexById(chatId);
+	if (currentIndex === -1) return null;
+	const current = chats[currentIndex];
 	const merged = {
-		...existing,
+		...current,
 		...loaded,
-		createdAt: normalizeTimestamp(loaded?.createdAt, normalizeTimestamp(existing?.createdAt)),
-		updatedAt: normalizeTimestamp(loaded?.updatedAt, normalizeTimestamp(existing?.updatedAt, Date.now())),
+		createdAt: normalizeTimestamp(loaded?.createdAt, normalizeTimestamp(current?.createdAt)),
+		updatedAt: normalizeTimestamp(loaded?.updatedAt, normalizeTimestamp(current?.updatedAt, Date.now())),
 	};
-	if (!merged.model && existing?.model) merged.model = existing.model;
-	if (!merged.toolScope && existing?.toolScope) merged.toolScope = existing.toolScope;
-	if (typeof merged.researchEnabled !== 'boolean' && typeof existing?.researchEnabled === 'boolean') {
-		merged.researchEnabled = existing.researchEnabled;
+	if (!merged.model && current?.model) merged.model = current.model;
+	if (!merged.toolScope && current?.toolScope) merged.toolScope = current.toolScope;
+	if (typeof merged.researchEnabled !== 'boolean' && typeof current?.researchEnabled === 'boolean') {
+		merged.researchEnabled = current.researchEnabled;
 	}
-	replaceChatAt(index, merged);
-	return chats[index];
+	replaceChatAt(currentIndex, merged);
+	return merged;
 }
 
 export function saveChats() {
